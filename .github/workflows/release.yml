@@ -1,0 +1,49 @@
+# Push a tag such as v0.2.0 to publish a release. Its notes are that version's section in CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag, package.json, pyproject.toml and changelog agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(jq -r .version package.json)" = "$version"
+          grep -qx "version = \"$version\"" server/pyproject.toml
+          awk -v v="$version" '
+            /^## \[/ { on = index($0, "## [" v "]") == 1; next }
+            /^\[.*\]: / { on = 0 }
+            on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [notes, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) flag=--prerelease ;; *) flag=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Open Muse $GITHUB_REF_NAME" --notes-file notes.md "$flag"

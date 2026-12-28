@@ -1,0 +1,38 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
+
+## [0.1.0] - 2026-12-29
+
+The first release: self-hosted AI teammates that have their own computer.
+
+### What is in it
+
+- **Bots** with a name, a job, a model, their own memory and their own folder. They keep working after you close the page.
+- **Any brain:** Claude Code, Codex, OpenCode, Anthropic, OpenAI, Gemini, Groq, xAI, OpenRouter, Mistral, DeepSeek, Ollama, or anything OpenAI-compatible.
+- **A computer** with a browser, a terminal and files, which you can watch live or take over.
+- **Approvals** for consequential actions, with an optional second model that reviews them first.
+- **Connectors:** sign in to 13 services such as Notion, Linear, Canva and Todoist. Gmail, Google Calendar, Google Drive and GitHub work after a one-time setup. Any other MCP server can be added by hand.
+- **15 ready-made skills**, and bots can draft new ones for you to review.
+- **Routines**, group chats, parallel helpers, file previews and notifications.
+- **Two ways to run it:** in Docker, or directly on your computer without a sandbox.
+
+### Install
+
+```bash
+git clone --branch v0.1.0 https://github.com/Bhautik-2004/open-muse.git
+cd open-muse
+docker compose up -d --build
+```
+
+Then open <http://localhost:8000>. The [installation guide](https://github.com/Bhautik-2004/open-muse/blob/v0.1.0/docs/INSTALL.md) has the details.
+
+### Good to know
+
+- Read [Security](https://github.com/Bhautik-2004/open-muse/blob/v0.1.0/README.md#security) before giving a bot anything that matters. All bots share one computer, and running without Docker has no sandbox.
+- It is made for one person. There are no separate user accounts.
+- The connector sign-in was tested against a stand-in service, not yet with a real account at each one.
+- OpenCode's free models refuse to work with Open Muse.
+- It was tested in Chrome. Firefox, Safari, and running without Docker on macOS and Linux are untested.
+
+[0.1.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.1.0

@@ -20,7 +20,10 @@
 
 # misc
 .DS_Store
+Thumbs.db
 *.pem
+*.key
+*.log
 
 # debug
 npm-debug.log*
@@ -28,8 +31,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -37,3 +41,27 @@ pnpm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# bots, chats and encrypted keys
+/data/
+/server/data/
+*.db
+*.db-shm
+*.db-wal
+
+# personal settings
+.claude/settings.local.json
+docker-compose.override.yml
+.idea/
+.vscode/
+
+# copied from node_modules by next.config.ts
+/public/vendor/

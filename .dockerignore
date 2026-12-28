@@ -1,0 +1,15 @@
+.git
+.github
+.next
+out
+node_modules
+computer
+server/.venv
+server/data
+server/tests
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+.env*
+*.md
+public/vendor

@@ -1,21 +1,163 @@
-# Next.js template
+<div align="center">
 
-This is a Next.js template with shadcn/ui.
+# Open Muse
 
-## Adding components
+**Self-hosted AI teammates that have their own computer.**
 
-To add components to your app, run the following command:
+An open-source take on Meta Muse and Grok Bot.
+
+[![CI](https://github.com/Bhautik-2004/open-muse/actions/workflows/ci.yml/badge.svg)](https://github.com/Bhautik-2004/open-muse/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Bhautik-2004/open-muse)](https://github.com/Bhautik-2004/open-muse/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Install](docs/INSTALL.md) · [Changelog](CHANGELOG.md) · [Security](#security) · [Development](#development)
+
+![A bot built a focus timer, which runs beside the chat](docs/images/chat.png)
+
+</div>
+
+Create a named bot, give it a job, and message it. It works in a real browser, terminal and file system, keeps going
+after you close the page, and comes back when it needs you.
+
+Bring whichever brain you like: **Claude Code, Codex or OpenCode** with your existing sign-in, or an API key for
+**Anthropic, OpenAI, Gemini, Groq, xAI, OpenRouter, Mistral, DeepSeek**, a local **Ollama** model, or anything
+OpenAI-compatible.
+
+> Open Muse is an independent project. It is not affiliated with Meta or xAI. It is young software: read
+> [Security](#security) before giving a bot anything that matters.
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, 8 GB of free disk, and 4 GB of memory for
+containers.
 
 ```bash
-npx shadcn@latest add button
+git clone --branch v0.1.0 https://github.com/Bhautik-2004/open-muse.git
+cd open-muse
+docker compose up -d --build
 ```
 
-This will place the ui components in the `components` directory.
+Open <http://localhost:8000>, set a password, and add an API key or sign in to an engine under **Settings**. The first
+build downloads Chromium and the three CLIs, so it takes a while.
 
-## Using components
+The [installation guide](docs/INSTALL.md) covers each system step by step, running without Docker, other devices,
+updates, backups and common problems.
 
-To use the components in your app, import them as follows:
+## What it does
 
-```tsx
-import { Button } from "@/components/ui/button";
+- **Bots with a job.** Each has a name, instructions, a model, its own memory and its own folder.
+- **A computer you can watch.** A Linux desktop with Chromium and a shell. Look on live, or take control.
+- **Approvals.** Consequential actions wait for you: allow once, always allow, or deny and say what to do instead. An
+  optional second model can review them first.
+- **Takeover.** Bots never type passwords, codes or card numbers. They hand you the browser instead.
+- **Connectors.** Sign in to Notion, Linear, Canva, Todoist and others, or add any MCP server. Credentials stay out of the
+  bots' reach.
+- **Skills.** Written processes any bot can follow. Start from 15 ready-made ones, or let a bot draft one from work that
+  went well.
+- **Routines.** Work on a schedule, once at a set time, or when a webhook is called.
+- **Group chats and helpers.** Two to six bots can work together with @mentions, and a bot can split work into up to
+  five parallel tasks.
+- **File previews.** Open what a bot made beside the chat: web pages, Markdown, Mermaid diagrams, tables, PDFs, images
+  and code.
+- **Notifications.** In the browser, or pushed to a URL such as an [ntfy](https://ntfy.sh) topic.
+
+| Bots ask before they act                                     | Connect your tools with a sign-in                              |
+| ------------------------------------------------------------ | -------------------------------------------------------------- |
+| ![A bot asking to delete a folder](docs/images/approval.png) | ![The list of services to connect](docs/images/connectors.png) |
+
+## How it works
+
 ```
+ your browser ──► server (Python, FastAPI)                    computer (Debian)
+                  ├ UI: static Next.js export                 ├ user "agent":  shell, files, Chromium
+                  ├ agent loop, routines, memory    ────────► │                everything bots do
+                  ├ Sentinel: the approval layer              └ user "engine": Claude Code, Codex, OpenCode
+                  ├ MCP connectors                                 │           and their sign-ins
+                  └ SQLite, encrypted keys          ◄──────────────┘ tools over MCP
+```
+
+There is one set of tools and one approval layer. API models call the tools from the agent loop. CLI engines run with
+their own tools switched off and call the same ones over MCP. So whichever engine a bot uses, its actions pass
+through Sentinel, which runs outside the computer where a bot cannot switch it off.
+
+| Path                                     |                                       |
+| ---------------------------------------- | ------------------------------------- |
+| `app/`, `components/`, `lib/`            | UI: Next.js, shadcn/ui, Tailwind      |
+| `server/muse/runner.py`                  | Runs bots, groups and subagents       |
+| `server/muse/sentinel.py`                | Decides what needs approval           |
+| `server/muse/tools.py`                   | The tools bots have                   |
+| `server/muse/providers.py`, `engines.py` | Model APIs, and the CLI engines       |
+| `computer/daemon.py`                     | The service inside the bots' computer |
+
+## Security
+
+Read this before giving a bot anything that matters.
+
+- **What always holds.** Bots cannot read your API keys, engine sign-ins or connector credentials. Provider keys and
+  connector secrets are encrypted on disk, with the key stored beside them in the `data` volume, so protect that
+  volume. Fields that look like passwords, one-time codes or card details are refused at every autonomy level.
+- **Without Docker**, the first point does not hold: see [Run it without Docker](docs/INSTALL.md#option-b-without-docker).
+- **"Ask me"** is the strict setting. Every command that is not plainly read-only waits for you. So do form
+  submissions, uploads, connector tools not marked read-only, and buttons with labels like "Send" or "Buy". Opening
+  pages and clicking ordinary links does not ask, so a page visit can still carry information out in its URL.
+- **"Auto review"** relies on a model's judgment and can be wrong. **"Full autonomy"** does not wait for anything
+  except saving skills.
+- **Approving a command approves whatever it does**, including network access. Open Muse does not filter outgoing
+  traffic, and the computer can reach your local network.
+- **Previews are sandboxed.** HTML and diagrams run in a frame that cannot read Open Muse or its session. Pages can load
+  scripts and fonts from a few public CDNs but nothing else. A page can still navigate its own frame to another site,
+  so treat one built from untrusted content with care.
+- **All bots share one computer.** Files and signed-in websites are visible to every bot. Do not treat bots as
+  isolated from each other. Run a second instance for that.
+- **Signing in to connectors** works at `http://localhost` or over HTTPS, because services refuse to send people back to
+  any other address. Gmail, Google Calendar, Google Drive and GitHub need an app you register once; Open Muse shows how.
+- **Connectors started by a command run on the server**, not in the sandbox. Only add ones you trust.
+- **Exposing it.** It listens on localhost only. See [Use it from other devices](docs/INSTALL.md#use-it-from-other-devices)
+  before changing that.
+
+Container isolation is weaker than a virtual machine. For hostile workloads, run the stack inside a VM.
+
+## Development
+
+You need Node 24, [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+# Everything at once, without Docker (see above)
+npm install && npm run dev:all
+
+# Or in parts, with the bots' computer in a container
+docker build -t open-muse-computer computer
+docker run -d --name muse-computer -p 127.0.0.1:7000:7000 -e COMPUTER_TOKEN=dev \
+  --add-host host.docker.internal:host-gateway open-muse-computer
+
+# The server, on :8000. Listening on 0.0.0.0 lets CLI engines in the container reach it.
+cd server && COMPUTER_TOKEN=dev uv run uvicorn muse.main:app --host 0.0.0.0
+
+# The UI, on :3000
+npm install && npm run dev
+```
+
+Checks:
+
+```bash
+npm run lint && npm run typecheck && npm run build
+cd server && uv run ruff check . && uv run pytest
+```
+
+`server/tests/mock_llm.py` is a scripted model server that speaks the Anthropic, chat-completions and Responses
+protocols. Run it with `uv run python tests/mock_llm.py 9999` and add it as a provider to try the whole system, real
+CLIs included, without a key. For example, send `CALL shell {"command": "ls"}`.
+
+### Releasing
+
+1. Set the new version in `package.json` (`npm version 0.2.0 --no-git-tag-version`) and `server/pyproject.toml`, then run
+   `uv lock` in `server/`.
+2. Add a section for it to [`CHANGELOG.md`](CHANGELOG.md), and merge to `main`.
+3. Push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The [release workflow](.github/workflows/release.yml) checks that the versions agree, runs every check, and publishes the
+release with that changelog section as its notes. A tag like `v0.2.0-beta.1` becomes a pre-release.
+
+## License
+
+[MIT](LICENSE)

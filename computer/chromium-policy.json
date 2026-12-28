@@ -1,0 +1,8 @@
+{
+  "DownloadDirectory": "/workspace/downloads",
+  "PromptForDownloadLocation": false,
+  "PasswordManagerEnabled": false,
+  "BackgroundModeEnabled": false,
+  "MetricsReportingEnabled": false,
+  "DefaultNotificationsSetting": 2
+}

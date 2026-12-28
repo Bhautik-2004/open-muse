@@ -1,0 +1,42 @@
+name: open-muse
+
+services:
+  server:
+    build: .
+    ports:
+      # Only this machine by default. Put a TLS proxy in front before widening it; see README.
+      - "${MUSE_BIND:-127.0.0.1}:${MUSE_PORT:-8000}:8000"
+    environment:
+      COMPUTER_URL: http://computer:7000
+      MUSE_CALLBACK_URL: http://server:8000
+      MUSE_PASSWORD: ${MUSE_PASSWORD:-}
+      MUSE_SECURE_COOKIES: ${MUSE_SECURE_COOKIES:-}
+    volumes:
+      - data:/data
+      - bridge:/bridge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  computer:
+    build: ./computer
+    init: false
+    depends_on:
+      - server
+    volumes:
+      - workspace:/workspace
+      - agent-home:/home/agent
+      - engine-home:/home/engine
+      - bridge:/bridge:ro
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 2048
+    mem_limit: ${COMPUTER_MEMORY:-4g}
+    restart: unless-stopped
+
+volumes:
+  data: # database, encrypted keys, images
+  bridge: # the secret the two containers share
+  workspace: # the bots' files
+  agent-home: # browser profile and the bots' home folder
+  engine-home: # Claude Code, Codex and OpenCode sign-ins

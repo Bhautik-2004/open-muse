@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opens a link in the desktop's shared Chromium. Lets CLI sign-ins launch "the browser".
+exec curl -fsS -o /dev/null -X PUT "http://127.0.0.1:9222/json/new?$1"
