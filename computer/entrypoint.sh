@@ -26,6 +26,18 @@ keep chromium --no-sandbox --test-type --user-data-dir=/home/agent/.chromium --r
   --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-dev-shm-usage --disable-gpu \
   --start-maximized --window-size=1280,800 about:blank &
 
+# Published images leave Claude Code out; see the Dockerfile. Everything else works while it downloads.
+if ! command -v claude >/dev/null; then
+  (
+    echo "Downloading Claude Code..."
+    until env -u COMPUTER_TOKEN npm install -g --no-fund --no-audit --loglevel=error @anthropic-ai/claude-code; do
+      echo "Claude Code did not download. Trying again in a minute."
+      sleep 60
+    done
+    echo "Claude Code is ready."
+  ) &
+fi
+
 export COMPUTER_TOKEN
 cd /opt/computer
 # The stock event loop: uvloop cannot start processes as another user.
