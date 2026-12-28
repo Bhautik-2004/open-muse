@@ -26,7 +26,22 @@ Check that this prints a version:
 docker compose version
 ```
 
-### 2. Download Open Muse
+### 2. Start it from Docker Hub
+
+This is the quickest way, for computers with an Intel or AMD processor. On a Mac with an Apple chip or another ARM machine,
+[build it yourself](#or-build-it-yourself) instead.
+
+Make a folder for Open Muse, open a terminal in it, and run this. In Windows PowerShell, write `curl.exe` instead of `curl`.
+
+```bash
+curl -fL -o docker-compose.yml https://raw.githubusercontent.com/Bhautik-2004/open-muse/main/docker-compose.hub.yml
+docker compose up -d
+```
+
+It downloads about 1.1 GB, and then Claude Code on the first start. It is ready when `docker compose ps` shows both
+containers as `healthy`. Continue with [setting it up](#3-set-it-up).
+
+### Or build it yourself
 
 With [Git](https://git-scm.com/downloads):
 
@@ -39,7 +54,7 @@ Without Git, download the source code of the
 [latest release](https://github.com/Bhautik-2004/open-muse/releases/latest), unpack it, and open a terminal in that
 folder. If the folder has another name, everything still works the same.
 
-### 3. Start it
+Then start it:
 
 ```bash
 docker compose up -d --build
@@ -48,7 +63,7 @@ docker compose up -d --build
 The first build downloads about 1.5 GB, so give it time. It is ready when `docker compose ps` shows both containers as
 `healthy`.
 
-### 4. Set it up
+### 3. Set it up
 
 1. Open <http://localhost:8000> and choose a password.
 2. Go to **Settings** and give your bots a brain. [See the options below](#choose-a-brain).
@@ -111,7 +126,7 @@ and keep port 11434 closed to other machines in your firewall.
 
 ## Options
 
-To change a default, copy [`.env.example`](../.env.example) to `.env`, edit it, and run `docker compose up -d`.
+To change a default, put it in a file named `.env` next to `docker-compose.yml`, for example `MUSE_PORT=8080`, and run `docker compose up -d`.
 
 | Setting               | Default     |                                                         |
 | --------------------- | ----------- | ------------------------------------------------------- |
@@ -146,8 +161,16 @@ Signing in to connectors only works at `http://localhost` or over HTTPS.
 
 ## Update
 
-[Make a backup](#back-up-and-restore) first, and read the [changelog](../CHANGELOG.md). Replace `v0.1.0` with the version you
-want:
+[Make a backup](#back-up-and-restore) first, and read the [changelog](../CHANGELOG.md).
+
+**From Docker Hub:** this gets the newest release. To stay on one version, put `MUSE_VERSION=0.1.0` in `.env`.
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+**Built yourself:** replace `v0.1.0` with the version you want.
 
 ```bash
 git fetch --tags
@@ -185,7 +208,7 @@ docker compose start
 To restore, put the archive in the Open Muse folder. **This replaces what is there now.**
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 docker compose stop
 docker run --rm -v open-muse_data:/data -v open-muse_workspace:/workspace -v "${PWD}:/backup" alpine sh -c "rm -rf /data/* /workspace/* && tar xzf /backup/open-muse-backup.tgz -C /"
 docker compose start

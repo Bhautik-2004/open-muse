@@ -32,13 +32,22 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 containers.
 
 ```bash
+mkdir open-muse
+cd open-muse
+curl -fL -o docker-compose.yml https://raw.githubusercontent.com/Bhautik-2004/open-muse/main/docker-compose.hub.yml
+docker compose up -d
+```
+
+Open <http://localhost:8000>, set a password, and add an API key or sign in to an engine under **Settings**.
+
+The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server) are for Intel and AMD processors. On a
+Mac with an Apple chip or another ARM machine, build it yourself:
+
+```bash
 git clone --branch v0.1.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 docker compose up -d --build
 ```
-
-Open <http://localhost:8000>, set a password, and add an API key or sign in to an engine under **Settings**. The first
-build downloads Chromium and the three CLIs, so it takes a while.
 
 The [installation guide](docs/INSTALL.md) covers each system step by step, running without Docker, other devices,
 updates, backups and common problems.
@@ -157,6 +166,17 @@ CLIs included, without a key. For example, send `CALL shell {"command": "ls"}`.
 
 The [release workflow](.github/workflows/release.yml) checks that the versions agree, runs every check, and publishes the
 release with that changelog section as its notes. A tag like `v0.2.0-beta.1` becomes a pre-release.
+
+Then publish the images from that tag. Claude Code must stay out of them, because its licence does not allow passing it
+on; the container downloads it on its first start.
+
+```bash
+docker build -t bhautik2004/open-muse-server:0.2.0 -t bhautik2004/open-muse-server:latest .
+docker build --build-arg CLAUDE_VERSION=none \
+  -t bhautik2004/open-muse-computer:0.2.0 -t bhautik2004/open-muse-computer:latest computer
+docker push --all-tags bhautik2004/open-muse-server
+docker push --all-tags bhautik2004/open-muse-computer
+```
 
 ## License
 
