@@ -41,66 +41,40 @@ docker compose up -d
 It downloads about 1.1 GB, and then Claude Code on the first start. It is ready when `docker compose ps` shows both
 containers as `healthy`. Continue with [setting it up](#3-set-it-up).
 
-### Or use Portainer
+### Or on a server, with or without Portainer
 
-For a standalone Docker environment with an Intel or AMD processor. Docker Swarm is not supported.
+[`docker-compose.server.yml`](../docker-compose.server.yml) is made for servers: other devices on your network can open it,
+and it does not start without a password. There is nothing to edit in it. You only set variables:
 
-1. In Portainer, open your environment and go to **Stacks → Add stack**.
-2. Name it `open-muse`. The backup commands below rely on that name.
-3. Choose **Web editor** and paste this:
+| Variable        | Example           |                                             |
+| --------------- | ----------------- | ------------------------------------------- |
+| `MUSE_PASSWORD` | `a-long-password` | Required. What you sign in with.            |
+| `MUSE_PORT`     | `8090`            | Only if 8000 is taken. Any free port works. |
 
-```yaml
-services:
-  server:
-    image: bhautik2004/open-muse-server:${MUSE_VERSION:-latest}
-    ports:
-      # Only this machine by default. Put a TLS proxy in front before widening it; see "Use it from other devices".
-      - "${MUSE_BIND:-127.0.0.1}:${MUSE_PORT:-8000}:8000"
-    environment:
-      COMPUTER_URL: http://computer:7000
-      MUSE_CALLBACK_URL: http://server:8000
-      MUSE_PASSWORD: ${MUSE_PASSWORD:-}
-      MUSE_SECURE_COOKIES: ${MUSE_SECURE_COOKIES:-}
-    volumes:
-      - data:/data
-      - bridge:/bridge
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: unless-stopped
+[More options](#options). The server needs an Intel or AMD processor. Docker Swarm is not supported.
 
-  computer:
-    image: bhautik2004/open-muse-computer:${MUSE_VERSION:-latest}
-    init: false
-    depends_on:
-      - server
-    volumes:
-      - workspace:/workspace
-      - agent-home:/home/agent
-      - engine-home:/home/engine
-      - bridge:/bridge:ro
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 2048
-    mem_limit: ${COMPUTER_MEMORY:-4g}
-    restart: unless-stopped
+**With Portainer:**
 
-volumes:
-  data: # database, encrypted keys, images
-  bridge: # the secret the two containers share
-  workspace: # the bots' files
-  agent-home: # browser profile and the bots' home folder
-  engine-home: # Claude Code, Codex and OpenCode sign-ins
+1. Go to **Stacks → Add stack** and name it `open-muse`. The backup commands below rely on that name.
+2. Choose **Repository** and fill in:
+   - **Repository URL:** `https://github.com/Bhautik-2004/open-muse`
+   - **Repository reference:** `refs/heads/main`
+   - **Compose path:** `docker-compose.server.yml`
+3. Under **Environment variables**, add `MUSE_PASSWORD`, and `MUSE_PORT` if you need another port.
+4. Click **Deploy the stack**.
+
+**With a terminal:** put your own values in the second command.
+
+```bash
+mkdir open-muse && cd open-muse
+printf '%s\n' "MUSE_PASSWORD='a-long-password'" 'MUSE_PORT=8000' > .env
+curl -fL -o docker-compose.yml https://raw.githubusercontent.com/Bhautik-2004/open-muse/main/docker-compose.server.yml
+docker compose up -d
 ```
 
-4. To change a default, add it under **Environment variables**, for example `MUSE_PORT` with the value `8080`.
-   [See all options](#options).
-5. Click **Deploy the stack**. It is ready when both containers show as `healthy`.
-
-If Portainer runs on another machine, <http://localhost:8000> opens nothing on yours, because Open Muse listens only on
-the machine it runs on. Forward the port over SSH or put an HTTPS proxy in front:
-[Use it from other devices](#use-it-from-other-devices). On a home network you trust, you can instead set `MUSE_BIND` to
-the server's local address, such as `192.168.1.10`, together with a long `MUSE_PASSWORD`. That connection is not
-encrypted, and signing in to connectors does not work over it.
+When both containers are `healthy`, open `http://<server-ip>:<port>`, for example `http://192.168.1.10:8000`, and sign in
+with your password. The connection is not encrypted, so use this on a network you trust and do not forward the port to the
+internet. [HTTPS and connectors](#use-it-from-other-devices) are covered below.
 
 ### Or build it yourself
 
@@ -190,26 +164,30 @@ and keep port 11434 closed to other machines in your firewall.
 To change a default, put it in a file named `.env` next to `docker-compose.yml`, for example `MUSE_PORT=8080`, and run `docker compose up -d`.
 In Portainer, add it under the stack's **Environment variables** and update the stack.
 
-| Setting               | Default     |                                                         |
-| --------------------- | ----------- | ------------------------------------------------------- |
-| `MUSE_PASSWORD`       |             | Sets the password. Changing it here resets it.          |
-| `MUSE_PORT`           | `8000`      | The port on your computer.                              |
-| `MUSE_BIND`           | `127.0.0.1` | The address it listens on. Read the next section first. |
-| `MUSE_SECURE_COOKIES` |             | Set to `1` when you serve it over HTTPS.                |
-| `COMPUTER_MEMORY`     | `4g`        | Memory limit of the bots' computer.                     |
+| Setting               | Default     |                                                             |
+| --------------------- | ----------- | ----------------------------------------------------------- |
+| `MUSE_PASSWORD`       |             | Sets the password. Changing it here resets it.              |
+| `MUSE_PORT`           | `8000`      | The port on your computer.                                  |
+| `MUSE_BIND`           | `127.0.0.1` | The IP address it listens on. `0.0.0.0` in the server file. |
+| `MUSE_SECURE_COOKIES` |             | Set to `1` when you serve it over HTTPS.                    |
+| `COMPUTER_MEMORY`     | `4g`        | Memory limit of the bots' computer.                         |
+| `MUSE_VERSION`        | `latest`    | The version to run from Docker Hub, such as `0.1.0`.        |
 
 ## Use it from other devices
 
-Open Muse listens only on the computer it runs on. Whoever gets in controls your bots, so do not open its port to the
+Open Muse listens only on the computer it runs on, unless you use the
+[server file](#or-on-a-server-with-or-without-portainer), which opens it to your network. Whoever gets in controls your bots, so do not open its port to the
 internet.
 
-**Just you, on a server:** leave everything as it is, and forward the port over SSH. Then open <http://localhost:8000>.
+**Just you, on a server:** forward the port over SSH. Then open <http://localhost:8000>. With the server file, you can also
+set `MUSE_BIND=127.0.0.1` so that this is the only way in.
 
 ```bash
 ssh -L 8000:localhost:8000 you@your-server
 ```
 
-**A web address of your own:** put a proxy with HTTPS in front, and set `MUSE_SECURE_COOKIES=1` and a long password. The
+**A web address of your own:** put a proxy with HTTPS in front, and set `MUSE_SECURE_COOKIES=1`,
+`MUSE_BIND=127.0.0.1` and a long password. The
 proxy must pass WebSockets and must not buffer `/api/events`. With [Caddy](https://caddyserver.com) on the same machine,
 this is the whole configuration:
 
@@ -232,7 +210,7 @@ docker compose pull
 docker compose up -d
 ```
 
-**With Portainer:** open the stack, go to **Editor**, click **Update the stack**, and turn on the option to re-pull the images.
+**With Portainer:** open the stack, click **Pull and redeploy**, and turn on the option to re-pull the images.
 
 **Built yourself:** replace `v0.1.0` with the version you want.
 
@@ -295,6 +273,10 @@ Stop that, or with Docker set `MUSE_PORT=8080` in `.env`.
 
 **"Cannot connect to the Docker daemon".** Docker is not running. Start Docker Desktop, or on Linux run
 `sudo systemctl start docker`.
+
+**It works on the server but not from another device.** `docker ps` shows the address and port under `PORTS`. It should read
+`0.0.0.0:<your port>->8000/tcp`. `127.0.0.1` there means it only listens on the server: use the
+[server file](#or-on-a-server-with-or-without-portainer). A changed port needs a redeploy, not a restart.
 
 **The build stops while downloading.** Run the same command again. It continues from the last finished step.
 

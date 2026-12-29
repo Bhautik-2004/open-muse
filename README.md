@@ -40,7 +40,8 @@ docker compose up -d
 
 Open <http://localhost:8000>, set a password, and add an API key or sign in to an engine under **Settings**.
 
-Using **Portainer**? Paste the [stack file](docs/INSTALL.md#or-use-portainer) under **Stacks → Add stack**.
+On a **server**, or with **Portainer**? Use the [server file](docs/INSTALL.md#or-on-a-server-with-or-without-portainer): set a
+password and a port, and there is nothing to edit.
 
 The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server) are for Intel and AMD processors. On a
 Mac with an Apple chip or another ARM machine, build it yourself:
@@ -123,7 +124,8 @@ Read this before giving a bot anything that matters.
 - **Signing in to connectors** works at `http://localhost` or over HTTPS, because services refuse to send people back to
   any other address. Gmail, Google Calendar, Google Drive and GitHub need an app you register once; Open Muse shows how.
 - **Connectors started by a command run on the server**, not in the sandbox. Only add ones you trust.
-- **Exposing it.** It listens on localhost only. See [Use it from other devices](docs/INSTALL.md#use-it-from-other-devices)
+- **Exposing it.** It listens on localhost only, except with `docker-compose.server.yml`, which opens it to your
+  network and requires a password. See [Use it from other devices](docs/INSTALL.md#use-it-from-other-devices)
   before changing that.
 
 Container isolation is weaker than a virtual machine. For hostile workloads, run the stack inside a VM.
