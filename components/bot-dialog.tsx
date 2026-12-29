@@ -1,11 +1,12 @@
 "use client"
 
-import { useId, useState } from "react"
+import { ChevronRightIcon } from "lucide-react"
+import { useId, useRef, useState } from "react"
 
-import { BotFace, COLORS } from "@/components/bot-face"
+import { BotFace, COLORS, SHAPES } from "@/components/bot-face"
 import { ConfirmDelete } from "@/components/confirm-delete"
 import { ModelInput } from "@/components/model-input"
-import { startChat } from "@/components/sidebar"
+import { openBot } from "@/components/sidebar"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -28,12 +29,15 @@ import { Textarea } from "@/components/ui/textarea"
 import { Field } from "@/components/view-header"
 import { go, useRoute } from "@/hooks/use-route"
 import { api, attempt } from "@/lib/api"
-import { AUTONOMY, ENGINE_NAMES } from "@/lib/format"
+import { AUTONOMY, CHECKINS, ENGINE_NAMES } from "@/lib/format"
 import { useStore } from "@/lib/store"
-import type { Autonomy, Bot, Engine } from "@/lib/types"
+import type { Autonomy, Bot, Checkins, Engine } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-export type BotDraft = Omit<Bot, "id" | "slug">
+export type BotDraft = Omit<
+  Bot,
+  "id" | "slug" | "next_checkin" | "last_checkin" | "checkin_note"
+>
 
 type Props = {
   bot?: Bot
@@ -43,11 +47,15 @@ type Props = {
 }
 
 export function BotDialog(props: Props) {
+  const name = useRef<HTMLInputElement>(null)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        initialFocus={name}
+        className="max-h-[92svh] overflow-y-auto sm:max-w-lg"
+      >
         {/* Mounted with the dialog, so every opening starts from the saved values. */}
-        <Form {...props} />
+        <Form {...props} nameRef={name} />
       </DialogContent>
     </Dialog>
   )
@@ -86,24 +94,33 @@ export function DeleteBot(props: {
   )
 }
 
-function Form({ bot, preset, onOpenChange }: Props) {
+function Form({
+  bot,
+  preset,
+  onOpenChange,
+  nameRef,
+}: Props & { nameRef: React.Ref<HTMLInputElement> }) {
   const providers = useStore((s) => s.providers)
   const kinds = useStore((s) => s.provider_kinds)
   const local = useStore((s) => s.local)
-  const count = useStore((s) => s.bots.length)
+  const bots = useStore((s) => s.bots)
   const id = useId()
+  const last = bots.at(-1)
   const [draft, setDraft] = useState<BotDraft>(
     () =>
       bot ?? {
         name: "",
         role: "",
         instructions: "",
-        color: COLORS[count % COLORS.length],
-        engine: providers.length ? "api" : "claude",
-        provider_id: providers[0]?.id ?? null,
-        model: "",
+        color: COLORS[bots.length % COLORS.length],
+        // Someone who already chose how a bot thinks should not have to do it again.
+        engine: last?.engine ?? (providers.length ? "api" : "claude"),
+        provider_id: last ? last.provider_id : (providers[0]?.id ?? null),
+        model: last?.model ?? "",
+        vision: last?.vision ?? true,
         autonomy: "ask",
-        vision: true,
+        shape: "",
+        checkins: "quiet",
         ...preset,
       }
   )
@@ -135,6 +152,12 @@ function Form({ bot, preset, onOpenChange }: Props) {
     draft.name.trim() &&
     (draft.engine !== "api" || (draft.provider_id && draft.model.trim()))
 
+  // Open when something in there still has to be chosen.
+  const [advanced, setAdvanced] = useState(
+    !bots.length ||
+      (draft.engine === "api" && !(draft.provider_id && draft.model.trim()))
+  )
+
   async function save(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
@@ -149,7 +172,7 @@ function Form({ bot, preset, onOpenChange }: Props) {
     setBusy(false)
     if (!saved) return
     onOpenChange(false)
-    if (!bot) await startChat([saved.id])
+    if (!bot) await openBot(saved, [])
   }
 
   return (
@@ -159,7 +182,7 @@ function Form({ bot, preset, onOpenChange }: Props) {
         <DialogDescription>
           {bot
             ? "Changes apply from its next message."
-            : "Give it a name and one main job, like a new teammate."}
+            : "Give it a name and one main job. It will introduce itself."}
         </DialogDescription>
       </DialogHeader>
 
@@ -167,22 +190,47 @@ function Form({ bot, preset, onOpenChange }: Props) {
         <BotFace
           seed={bot?.slug ?? draft.name.toLowerCase()}
           color={draft.color}
+          shape={draft.shape}
           gaze
           className="size-20"
         />
-        <div className="flex gap-1.5" role="radiogroup" aria-label="Color">
-          {COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              role="radio"
-              aria-checked={draft.color === color}
-              aria-label={color}
-              onClick={() => set({ color })}
-              style={{ background: `var(--bot-${color})` }}
-              className="size-6 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-popover"
-            />
-          ))}
+        <div className="grid gap-3">
+          <div className="flex gap-1.5" role="radiogroup" aria-label="Shape">
+            {SHAPES.map((shape, i) => (
+              <button
+                key={shape}
+                type="button"
+                role="radio"
+                aria-checked={draft.shape === shape}
+                aria-label={`Shape ${i + 1}`}
+                onClick={() =>
+                  set({ shape: draft.shape === shape ? "" : shape })
+                }
+                className="rounded-lg p-1 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-muted aria-checked:ring-2 aria-checked:ring-foreground"
+              >
+                <BotFace
+                  seed={bot?.slug ?? draft.name.toLowerCase()}
+                  color={draft.color}
+                  shape={shape}
+                  className="block size-6"
+                />
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2 pl-1" role="radiogroup" aria-label="Color">
+            {COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                role="radio"
+                aria-checked={draft.color === color}
+                aria-label={color}
+                onClick={() => set({ color })}
+                style={{ background: `var(--bot-${color})` }}
+                className="size-6 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-popover"
+              />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -190,6 +238,7 @@ function Form({ bot, preset, onOpenChange }: Props) {
         <Field label="Name" htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}
+            ref={nameRef}
             required
             maxLength={40}
             pattern="[^@]+"
@@ -221,128 +270,176 @@ function Form({ bot, preset, onOpenChange }: Props) {
         />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Thinks with">
-          <Select
-            items={thinkers}
-            value={thinker}
-            onValueChange={(value) => {
-              const [engine, provider] = String(value).split(":")
-              set({
-                engine: engine as Engine,
-                provider_id: provider ?? null,
-                model: "",
-              })
-            }}
-          >
-            <SelectTrigger className="w-full" aria-label="Thinks with">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {thinkers.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Model" htmlFor={`${id}-model`}>
-          <ModelInput
-            id={`${id}-model`}
-            providerId={draft.engine === "api" ? draft.provider_id : null}
-            value={draft.model}
-            onChange={(model) => set({ model })}
-            placeholder={
-              draft.engine === "api"
-                ? "Choose or type a model"
-                : draft.engine === "opencode"
-                  ? "provider/model"
-                  : "Its default"
-            }
-          />
-        </Field>
-      </div>
-      {draft.engine === "opencode" && !draft.model.trim() && (
-        <p className="-mt-3 text-xs text-muted-foreground">
-          Left empty, OpenCode picks a model itself. Without a key or sign-in
-          that is a shared free one, which often runs out.
-        </p>
-      )}
-      {!providers.length && (
-        <p className="-mt-3 text-xs text-muted-foreground">
-          To use{" "}
-          {Object.values(kinds)
-            .slice(0, 4)
-            .map((k) => k.name)
-            .join(", ")}{" "}
-          or another API, add a key in{" "}
-          <a href="#/settings" className="underline">
-            Settings
-          </a>
-          .
-        </p>
-      )}
-      {keyKind && keys.length > 0 && (
-        <label className="-mt-2 flex items-center justify-between gap-4 text-sm">
-          <span>
-            Use the saved {kinds[keyKind]?.name} key
-            <span className="block text-xs text-muted-foreground">
-              Off: uses the account signed in on the computer.
-            </span>
-          </span>
-          <Switch
-            checked={!!draft.provider_id}
-            onCheckedChange={(on) =>
-              set({ provider_id: on ? keys[0].id : null })
-            }
-          />
-        </label>
-      )}
+      <Field
+        label="Writes to you first"
+        hint={`${CHECKINS[draft.checkins].hint}${draft.checkins === "off" ? "" : " Each look uses your model."}`}
+      >
+        <Select
+          items={Object.entries(CHECKINS).map(([value, { label }]) => ({
+            value,
+            label,
+          }))}
+          value={draft.checkins}
+          onValueChange={(v) => set({ checkins: v as Checkins })}
+        >
+          <SelectTrigger className="w-full" aria-label="Writes to you first">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(CHECKINS).map(([value, { label }]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
 
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-medium">
-          When an action has consequences
-        </legend>
-        <div className="grid gap-1.5">
-          {levels.map((level) => (
-            <label
-              key={level}
-              className={cn(
-                "flex cursor-pointer gap-3 rounded-2xl border px-3 py-2.5 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/30",
-                autonomy === level && "border-foreground"
-              )}
-            >
-              <input
-                type="radio"
-                name={`${id}-autonomy`}
-                className="mt-1 accent-foreground outline-none"
-                checked={autonomy === level}
-                onChange={() => set({ autonomy: level })}
+      <details open={advanced} className="group/more">
+        <summary
+          onClick={(e) => {
+            e.preventDefault()
+            setAdvanced(!advanced)
+          }}
+          className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          <ChevronRightIcon className="size-4 transition-transform group-open/more:rotate-90" />
+          Model and permissions
+          <span className="min-w-0 flex-1 truncate text-right font-normal text-muted-foreground group-open/more:hidden">
+            {[
+              thinkers.find((t) => t.value === thinker)?.label,
+              draft.model,
+              AUTONOMY[autonomy].label,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </summary>
+        <div className="grid gap-5 pt-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Thinks with">
+              <Select
+                items={thinkers}
+                value={thinker}
+                onValueChange={(value) => {
+                  const [engine, provider] = String(value).split(":")
+                  set({
+                    engine: engine as Engine,
+                    provider_id: provider ?? null,
+                    model: "",
+                  })
+                }}
+              >
+                <SelectTrigger className="w-full" aria-label="Thinks with">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {thinkers.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Model" htmlFor={`${id}-model`}>
+              <ModelInput
+                id={`${id}-model`}
+                providerId={draft.engine === "api" ? draft.provider_id : null}
+                value={draft.model}
+                onChange={(model) => set({ model })}
+                placeholder={
+                  draft.engine === "api"
+                    ? "Choose or type a model"
+                    : draft.engine === "opencode"
+                      ? "provider/model"
+                      : "Its default"
+                }
               />
+            </Field>
+          </div>
+          {draft.engine === "opencode" && !draft.model.trim() && (
+            <p className="-mt-3 text-xs text-muted-foreground">
+              Left empty, OpenCode picks a model itself. Without a key or
+              sign-in that is a shared free one, which often runs out.
+            </p>
+          )}
+          {!providers.length && (
+            <p className="-mt-3 text-xs text-muted-foreground">
+              To use{" "}
+              {Object.values(kinds)
+                .slice(0, 4)
+                .map((k) => k.name)
+                .join(", ")}{" "}
+              or another API, add a key in{" "}
+              <a href="#/settings" className="underline">
+                Settings
+              </a>
+              .
+            </p>
+          )}
+          {keyKind && keys.length > 0 && (
+            <label className="-mt-2 flex items-center justify-between gap-4 text-sm">
               <span>
-                {AUTONOMY[level].label}
+                Use the saved {kinds[keyKind]?.name} key
                 <span className="block text-xs text-muted-foreground">
-                  {AUTONOMY[level].hint}
+                  Off: uses the account signed in on the computer.
                 </span>
               </span>
+              <Switch
+                checked={!!draft.provider_id}
+                onCheckedChange={(on) =>
+                  set({ provider_id: on ? keys[0].id : null })
+                }
+              />
             </label>
-          ))}
-        </div>
-      </fieldset>
+          )}
 
-      <label className="flex items-center justify-between gap-4 text-sm">
-        <span>
-          Can see images
-          <span className="block text-xs text-muted-foreground">
-            Turn off for text-only models.
-          </span>
-        </span>
-        <Switch
-          checked={draft.vision}
-          onCheckedChange={(vision) => set({ vision })}
-        />
-      </label>
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium">
+              When an action has consequences
+            </legend>
+            <div className="grid gap-1.5">
+              {levels.map((level) => (
+                <label
+                  key={level}
+                  className={cn(
+                    "flex cursor-pointer gap-3 rounded-2xl border px-3 py-2.5 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/30",
+                    autonomy === level && "border-foreground"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`${id}-autonomy`}
+                    className="mt-1 accent-foreground outline-none"
+                    checked={autonomy === level}
+                    onChange={() => set({ autonomy: level })}
+                  />
+                  <span>
+                    {AUTONOMY[level].label}
+                    <span className="block text-xs text-muted-foreground">
+                      {AUTONOMY[level].hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <label className="flex items-center justify-between gap-4 text-sm">
+            <span>
+              Can see images
+              <span className="block text-xs text-muted-foreground">
+                Turn off for text-only models.
+              </span>
+            </span>
+            <Switch
+              checked={draft.vision}
+              onCheckedChange={(vision) => set({ vision })}
+            />
+          </label>
+        </div>
+      </details>
 
       <DialogFooter>
         {bot && (

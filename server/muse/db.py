@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS routines (
   id TEXT PRIMARY KEY, bot_id TEXT, conversation_id TEXT, title TEXT, prompt TEXT, cron TEXT, tz TEXT,
   run_at REAL, hook_token TEXT, enabled INTEGER, next_run REAL, last_run REAL, created REAL);
 CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, bot_id TEXT, content TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY, bot_id TEXT, title TEXT, note TEXT, steps TEXT, status TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS ideas (
+  id TEXT PRIMARY KEY, bot_id TEXT, conversation_id TEXT, title TEXT, why TEXT, status TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS skills (
   id TEXT PRIMARY KEY, name TEXT UNIQUE, description TEXT, body TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS connectors (
@@ -40,11 +44,21 @@ CREATE TABLE IF NOT EXISTS cli_sessions (
   PRIMARY KEY (bot_id, conversation_id, engine));
 """
 
-JSON_COLUMNS = {"parts", "bot_ids", "detail", "usage"}
-BOOL_COLUMNS = {"enabled", "vision"}
+# Columns added after 0.1.0, for databases made before them.
+ADDED = {
+    "bots": {
+        "shape": "TEXT DEFAULT ''", "checkins": "TEXT DEFAULT 'off'", "next_checkin": "REAL",
+        "last_checkin": "REAL", "checkin_note": "TEXT DEFAULT ''",
+    },
+    "messages": {"reactions": "TEXT"},
+    "conversations": {"main": "INTEGER DEFAULT 0", "recap": "TEXT DEFAULT ''", "recap_until": "REAL DEFAULT 0"},
+}  # fmt: skip
+
+JSON_COLUMNS = {"parts", "bot_ids", "detail", "usage", "steps", "reactions"}
+BOOL_COLUMNS = {"enabled", "vision", "main"}
 TABLES = {
     "providers", "bots", "conversations", "messages", "approvals", "rules",
-    "routines", "memories", "skills", "connectors",
+    "routines", "memories", "skills", "connectors", "goals", "ideas",
 }  # fmt: skip
 
 _conn: sqlite3.Connection | None = None
@@ -61,6 +75,23 @@ def connect(path=None) -> None:
     _conn.row_factory = sqlite3.Row
     _conn.execute("PRAGMA journal_mode=WAL")
     _conn.executescript(SCHEMA)
+    _migrate()
+
+
+def _migrate() -> None:
+    for table, columns in ADDED.items():
+        have = {r["name"] for r in _conn.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name in have:
+                continue
+            _conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            if (table, name) == ("conversations", "main"):
+                # The chat each bot was last used in carries on as its main one.
+                _conn.execute(
+                    "UPDATE conversations SET main = 1 WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER "
+                    "(PARTITION BY bot_ids ORDER BY updated DESC) AS n FROM conversations WHERE kind = 'dm') "
+                    "WHERE n = 1)"
+                )
 
 
 def _decode(row: sqlite3.Row) -> dict:

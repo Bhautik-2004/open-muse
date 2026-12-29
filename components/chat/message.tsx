@@ -13,13 +13,15 @@ import {
 import { memo, useContext, useState } from "react"
 
 import { BotFace } from "@/components/bot-face"
+import { GoalCard, IdeaCard } from "@/components/chat/cards"
 import { Helpers } from "@/components/chat/helpers"
 import { Markdown } from "@/components/chat/markdown"
 import { describeTool } from "@/components/chat/tool-names"
 import { Button } from "@/components/ui/button"
 import { fileUrl, imageUrl } from "@/lib/api"
 import { fileLabel, OpenFile } from "@/lib/files"
-import { clock, duration } from "@/lib/format"
+import { bubbles } from "@/lib/bubbles"
+import { clock, duration, moment } from "@/lib/format"
 import { useStore } from "@/lib/store"
 import type { Bot, Message, Part, ToolPart } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -29,12 +31,15 @@ type Block =
   | { kind: "helpers"; part: ToolPart }
   | { kind: "part"; part: Exclude<Part, ToolPart> }
 
-/** Consecutive tool calls read as one stretch of work. */
+/** Consecutive tool calls read as one stretch of work. An offer comes after the words that lead up to it. */
 function group(parts: Part[]): Block[] {
   const blocks: Block[] = []
+  const offers: Block[] = []
   for (const part of parts) {
     if (part.type === "tool") {
-      if (part.name === "update_plan") continue // shown as the plan itself
+      // Shown as the plan, the goal, the suggestion and the reaction themselves.
+      if (["update_plan", "save_goal", "suggest", "react"].includes(part.name))
+        continue
       if (part.name === "delegate") {
         blocks.push({ kind: "helpers", part })
         continue
@@ -42,19 +47,31 @@ function group(parts: Part[]): Block[] {
       const last = blocks.at(-1)
       if (last?.kind === "tools") last.parts.push(part)
       else blocks.push({ kind: "tools", parts: [part] })
+    } else if (part.type === "idea") {
+      offers.push({ kind: "part", part })
+    } else if (part.type === "checkin" || part.type === "hello") {
+      continue
     } else if (part.type !== "text" || part.text.trim()) {
       blocks.push({ kind: "part", part })
     }
   }
-  return blocks
+  return [...blocks, ...offers]
 }
+
+const PAUSE = 60 * 60 // seconds of silence after which the chat says what time it is
 
 export const MessageView = memo(function MessageView({
   message,
   bot,
+  group: inGroup,
+  after,
 }: {
   message: Message
   bot?: Bot
+  /** In a group you need to see who is talking. With one bot you know. */
+  group: boolean
+  /** The message above this one. */
+  after?: Message
 }) {
   const skew = useStore((s) => s.skew)
   // Only what arrives while you watch moves; history is simply there.
@@ -63,37 +80,78 @@ export const MessageView = memo(function MessageView({
       message.status === "running" ||
       Date.now() / 1000 + skew - message.created < 3
   )
-  if (message.role === "user")
-    return <UserMessage message={message} fresh={fresh} />
-  if (message.role === "event") return <EventMessage message={message} />
+  const paused = !after || message.created - after.created > PAUSE
+  const body =
+    message.role === "user" ? (
+      <UserMessage message={message} fresh={fresh} />
+    ) : message.role === "event" ? (
+      <EventMessage message={message} />
+    ) : (
+      <BotMessage message={message} bot={bot} named={inGroup} fresh={fresh} />
+    )
+  return (
+    <>
+      {paused && (
+        <p className="pt-6 pb-4 text-center text-xs text-muted-foreground first:pt-0">
+          {moment(message.created)}
+        </p>
+      )}
+      <div
+        className={cn(
+          !paused && "empty:hidden",
+          !paused && (after?.role === message.role ? "mt-2" : "mt-5")
+        )}
+      >
+        {body}
+      </div>
+    </>
+  )
+})
+
+function BotMessage({
+  message,
+  bot,
+  named,
+  fresh,
+}: {
+  message: Message
+  bot?: Bot
+  named: boolean
+  fresh: boolean
+}) {
   const running = message.status === "running"
-  // Until there is something to show, the bot on the ledge speaks for itself.
-  if (running && !message.parts.length) return null
   const blocks = group(message.parts)
+  // Until there is something to show, the bot on the ledge speaks for itself.
+  // And a reaction can be the whole answer.
+  if (!blocks.length && (running || message.status === "done")) return null
   const waiting = message.parts.some(
     (p) => p.type === "tool" && p.status === "waiting"
   )
-  const total = message.usage?.seconds
+  const took = message.usage?.seconds
   return (
     <article
-      className={cn("flex gap-3", fresh && "message-in")}
+      className={cn("flex items-start gap-3", fresh && "message-in")}
       aria-busy={running}
+      title={`${clock(message.created)}${
+        !running && took !== undefined ? `, took ${duration(took)}` : ""
+      }`}
     >
-      <BotFace
-        seed={bot?.slug ?? "gone"}
-        color={bot?.color ?? "teal"}
-        mood={waiting ? "waiting" : running ? "working" : "idle"}
-        className="mt-0.5"
-      />
-      <div className="min-w-0 flex-1 space-y-3 text-[15px] leading-relaxed">
-        <p className="mb-1 text-sm">
-          <span className="font-heading text-base font-semibold">
-            {bot?.name ?? "Removed bot"}
-          </span>
-          <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-            {clock(message.created)}
-            {!running && total !== undefined && ` · took ${duration(total)}`}
-          </span>
+      {named && (
+        <BotFace
+          seed={bot?.slug ?? "gone"}
+          color={bot?.color ?? "teal"}
+          shape={bot?.shape}
+          mood={waiting ? "waiting" : running ? "working" : "idle"}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 text-[15px] leading-relaxed">
+        <p
+          className={cn(
+            "pl-1 font-heading text-sm font-semibold",
+            !named && "sr-only"
+          )}
+        >
+          {bot?.name ?? "Removed bot"}
         </p>
         {blocks.map((block, i) =>
           block.kind === "tools" ? (
@@ -103,13 +161,15 @@ export const MessageView = memo(function MessageView({
               live={running && i === blocks.length - 1}
             />
           ) : block.kind === "helpers" ? (
-            <Helpers key={i} part={block.part} bot={bot} live={running} />
+            <div key={i} className="w-full">
+              <Helpers part={block.part} bot={bot} live={running} />
+            </div>
           ) : (
             <PartView key={i} part={block.part} />
           )
         )}
         {(message.status === "stopped" || message.status === "interrupted") && (
-          <p className="text-sm text-muted-foreground">
+          <p className="pl-1 text-sm text-muted-foreground">
             {message.status === "stopped"
               ? "You stopped this."
               : "The server restarted while this was running."}
@@ -118,7 +178,7 @@ export const MessageView = memo(function MessageView({
       </div>
     </article>
   )
-})
+}
 
 function UserMessage({ message, fresh }: { message: Message; fresh: boolean }) {
   return (
@@ -142,11 +202,41 @@ function UserMessage({ message, fresh }: { message: Message; fresh: boolean }) {
           />
         ) : null
       )}
+      <Reactions message={message} />
     </article>
   )
 }
 
+/** Sits on the corner of your message, and pops when it arrives while you watch. */
+function Reactions({ message }: { message: Message }) {
+  const bots = useStore((s) => s.bots)
+  const [before] = useState(message.reactions?.length ?? 0)
+  if (!message.reactions?.length) return null
+  return (
+    <ul className="z-10 -mt-3.5 mr-3 flex gap-1">
+      {message.reactions.map((r, i) => {
+        const name = bots.find((b) => b.id === r.bot_id)?.name ?? "Removed bot"
+        return (
+          <li
+            key={r.bot_id}
+            title={name}
+            className={cn(
+              "grid h-7 min-w-7 place-items-center rounded-full border-2 border-background bg-muted px-1 text-sm leading-none",
+              i >= before && "reaction-in"
+            )}
+          >
+            <span className="sr-only">{name} reacted with </span>
+            {r.emoji}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function EventMessage({ message }: { message: Message }) {
+  // The user did not write what starts a first meeting, and need not see it.
+  if (message.parts.some((p) => p.type === "hello")) return null
   const title =
     message.parts.find((p) => p.type === "routine")?.title ?? "Routine"
   const text = message.parts.find((p) => p.type === "text")?.text
@@ -165,7 +255,18 @@ function EventMessage({ message }: { message: Message }) {
 function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
   switch (part.type) {
     case "text":
-      return <Markdown text={part.text} />
+      return bubbles(part.text).map((text, i) => (
+        <div
+          key={i}
+          className="max-w-full rounded-3xl rounded-bl-md bg-muted px-4 py-2.5 sm:max-w-[92%]"
+        >
+          <Markdown text={text} />
+        </div>
+      ))
+    case "idea":
+      return <IdeaCard id={part.id} title={part.title} why={part.why} />
+    case "goal":
+      return <GoalCard id={part.id} title={part.title} />
     case "error":
       return (
         <p
@@ -179,7 +280,7 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       return <FileCard path={part.path} name={part.name} image={part.image} />
     case "plan":
       return (
-        <ol className="space-y-1.5 rounded-2xl border px-4 py-3 text-sm">
+        <ol className="w-full max-w-md space-y-1.5 rounded-3xl border px-4 py-3 text-sm">
           {part.steps.map((s, i) => {
             const Icon =
               {
@@ -284,20 +385,20 @@ function Work({ parts, live }: { parts: ToolPart[]; live: boolean }) {
   if (parts.length === 1) return <ToolRow part={latest} />
   const failed = parts.filter((p) => p.status === "error").length
   return (
-    <div className="rounded-3xl bg-muted/60">
+    <div className={cn("max-w-full", open && "w-full")}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="flex w-full items-center gap-1.5 rounded-xl px-1 py-0.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
       >
         <ChevronRightIcon
           className={cn(
-            "size-4 shrink-0 transition-transform",
+            "size-3.5 shrink-0 transition-transform",
             open && "rotate-90"
           )}
         />
-        <span className="shrink-0">{parts.length} actions</span>
+        <span className="shrink-0">{parts.length} steps</span>
         {failed > 0 && <span className="shrink-0">({failed} failed)</span>}
         {live && !open && <Line part={latest} />}
       </button>
@@ -326,7 +427,7 @@ function ToolRow({ part, nested }: { part: ToolPart; nested?: boolean }) {
   const { icon, label, target } = describeTool(part)
   const Icon: LucideIcon = part.status === "running" ? LoaderIcon : icon
   return (
-    <div className={cn(!nested && "rounded-3xl bg-muted/60")}>
+    <div className={cn(!nested && "w-full max-w-xl")}>
       <button
         type="button"
         aria-expanded={open}

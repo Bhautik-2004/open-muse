@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useFetch } from "@/hooks/use-fetch"
 import { api, attempt } from "@/lib/api"
-import { AUTONOMY } from "@/lib/format"
+import { AUTONOMY, CHECKINS, dateTime } from "@/lib/format"
 import { useStore } from "@/lib/store"
 import type { Bot } from "@/lib/types"
 
-type Memory = { id: string; content: string }
+/** Without a bot_id it is about the user, and every bot knows it. */
+type Memory = { id: string; bot_id: string; content: string }
 type Rule = { id: string; tool: string; title: string; rule_key: string }
 
 export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
@@ -20,6 +21,7 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
   const memories = useFetch<Memory[]>(`/bots/${bot.id}/memories`)
   const rules = useFetch<Rule[]>(`/bots/${bot.id}/rules`)
   const [draft, setDraft] = useState("")
+  const [shared, setShared] = useState(false)
   const [editing, setEditing] = useState<Memory | null>(null)
   const { reload: reloadMemories } = memories
   const { reload: reloadRules } = rules
@@ -40,9 +42,10 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
           )
         )
       : await attempt(
-          api(`/bots/${bot.id}/memories`, "POST", { content: draft }).then(
-            () => true
-          )
+          api(`/bots/${bot.id}/memories`, "POST", {
+            content: draft,
+            shared,
+          }).then(() => true)
         )
     if (!done) return
     setDraft("")
@@ -53,7 +56,12 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
   return (
     <section className="space-y-6 border-b p-4 last:border-0">
       <div className="flex items-center gap-3">
-        <BotFace seed={bot.slug} color={bot.color} className="size-10" />
+        <BotFace
+          seed={bot.slug}
+          color={bot.color}
+          shape={bot.shape}
+          className="size-10"
+        />
         <div className="min-w-0 flex-1">
           <p className="font-medium">{bot.name}</p>
           <p className="truncate text-sm text-muted-foreground">
@@ -76,6 +84,11 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
             >
               <span className="min-w-0 flex-1 py-1 wrap-anywhere">
                 {m.content}
+                {!m.bot_id && (
+                  <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                    All bots
+                  </span>
+                )}
               </span>
               <Button
                 variant="ghost"
@@ -118,7 +131,19 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
             {editing ? "Save" : "Add"}
           </Button>
         </form>
+        {!editing && draft.trim() && (
+          <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              className="accent-foreground"
+              checked={shared}
+              onChange={(e) => setShared(e.target.checked)}
+            />
+            Tell all my bots
+          </label>
+        )}
       </div>
+      <CheckIns bot={bot} />
       <div>
         <h2 className="mb-2 text-sm font-medium">Always allowed</h2>
         <ul className="space-y-0.5">
@@ -156,5 +181,46 @@ export function About({ bot, onEdit }: { bot: Bot; onEdit?: () => void }) {
         </ul>
       </div>
     </section>
+  )
+}
+
+/** Whether it writes first, and what came of the last time it looked up. */
+function CheckIns({ bot }: { bot: Bot }) {
+  const timezone = useStore((s) => s.settings.timezone)
+  const [asked, setAsked] = useState<number | null>(null)
+  // Pressed, and not finished since.
+  const looking = asked !== null && (bot.last_checkin ?? 0) <= asked
+
+  async function checkIn() {
+    setAsked(bot.last_checkin ?? 0)
+    const started = await attempt(
+      api(`/bots/${bot.id}/check-in`, "POST").then(() => true)
+    )
+    if (!started) setAsked(null)
+  }
+
+  return (
+    <div>
+      <h2 className="mb-1 text-sm font-medium">Writing to you first</h2>
+      <p className="text-sm text-muted-foreground">
+        {CHECKINS[bot.checkins].label}. {CHECKINS[bot.checkins].hint}
+        {bot.next_checkin &&
+          ` Next look: ${dateTime(bot.next_checkin, timezone)}.`}
+      </p>
+      {bot.last_checkin && (
+        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
+          Last look, {dateTime(bot.last_checkin, timezone)}: {bot.checkin_note}
+        </p>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="mt-2"
+        disabled={looking}
+        onClick={() => void checkIn()}
+      >
+        {looking ? "Looking…" : "Look now"}
+      </Button>
+    </div>
   )
 }

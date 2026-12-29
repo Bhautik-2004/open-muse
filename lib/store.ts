@@ -13,9 +13,12 @@ type Store = State & {
   /** Add to this device's clock to get the server's. */
   skew: number
   messages: Record<string, Message[]>
+  /** Chats with messages older than the ones loaded. */
+  earlier: Record<string, boolean>
   checkAuth: () => Promise<void>
   refresh: () => Promise<void>
   loadMessages: (id: string) => Promise<void>
+  loadEarlier: (id: string) => Promise<void>
   connect: () => () => void
 }
 
@@ -26,6 +29,8 @@ const EMPTY: State = {
   running: [],
   providers: [],
   provider_kinds: {},
+  goals: [],
+  ideas: [],
   routines: [],
   skills: [],
   connectors: [],
@@ -44,7 +49,10 @@ type ServerEvent =
   | { type: "approval"; approval: Approval }
   | { type: "changed"; what: string }
   | { type: "control"; held: boolean }
-  | { type: "notify"; title: string; conversation_id: string }
+  | { type: "notify"; title: string; preview: string; conversation_id: string }
+
+/** How many messages the server sends at a time. */
+const PAGE = 300
 
 export function openConversationId(): string | null {
   return window.location.hash.match(/^#\/c\/(\w+)/)?.[1] ?? null
@@ -62,6 +70,7 @@ export const useStore = create<Store>((set, get) => ({
   live: false,
   skew: 0,
   messages: {},
+  earlier: {},
 
   async checkAuth() {
     try {
@@ -99,11 +108,25 @@ export const useStore = create<Store>((set, get) => ({
     if (!rows) return
     set((s) => ({
       messages: { ...s.messages, [id]: rows },
+      earlier: { ...s.earlier, [id]: rows.length === PAGE },
       conversations: s.conversations.map((c) =>
         c.id === id ? { ...c, read_at: Date.now() / 1000 } : c
       ),
     }))
     markRead(id)
+  },
+
+  async loadEarlier(id) {
+    const first = get().messages[id]?.[0]
+    if (!first) return
+    const rows = await attempt(
+      api<Message[]>(`/conversations/${id}/messages?before=${first.created}`)
+    )
+    if (!rows) return
+    set((s) => ({
+      messages: { ...s.messages, [id]: [...rows, ...(s.messages[id] ?? [])] },
+      earlier: { ...s.earlier, [id]: rows.length === PAGE },
+    }))
   },
 
   connect() {
@@ -144,8 +167,8 @@ export const useStore = create<Store>((set, get) => ({
         "Notification" in window
       ) {
         if (Notification.permission === "granted") {
-          const n = new Notification("Open Muse", {
-            body: event.title,
+          const n = new Notification(event.title, {
+            body: event.preview,
             tag: event.conversation_id,
           })
           n.onclick = () => {
@@ -163,7 +186,8 @@ function applyMessage(message: Message) {
   const id = message.conversation_id
   useStore.setState((s) => {
     const list = s.messages[id]
-    const running = s.running.filter((r) => r !== id)
+    // A reaction updates the user's message while the bot is still working.
+    const running = s.running.filter((r) => r !== id || message.role !== "bot")
     if (message.status === "running") running.push(id)
     const isOpen = openConversationId() === id && !document.hidden
     const conversations: Conversation[] = s.conversations.map((c) =>

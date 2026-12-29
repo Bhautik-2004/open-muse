@@ -81,7 +81,7 @@ function Form({ onDone }: { onDone: () => void }) {
                     )
                   }
                 />
-                <BotFace seed={bot.slug} color={bot.color} />
+                <BotFace seed={bot.slug} color={bot.color} shape={bot.shape} />
                 <span className="min-w-0 flex-1 truncate">
                   {bot.name}{" "}
                   <span className="text-muted-foreground">{bot.role}</span>

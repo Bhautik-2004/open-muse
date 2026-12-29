@@ -7,6 +7,9 @@ import type { Mood } from "@/lib/store"
 
 export const COLORS = ["teal", "coral", "amber", "moss", "sky", "rose"] as const
 
+/** Bodies a user can pick, by the keys below. Without a choice the id decides. */
+export const SHAPES = ["a", "b", "c", "d", "e", "f"] as const
+
 // Silhouette and eyes come from the id, so a bot always looks the same and rarely like its neighbours.
 const BODIES = [
   <rect key="a" width="40" height="40" rx="13" />,
@@ -38,6 +41,7 @@ function hash(text: string) {
 export function BotFace({
   seed,
   color,
+  shape,
   mood = "idle",
   gaze = false,
   className,
@@ -45,6 +49,7 @@ export function BotFace({
 }: {
   seed: string
   color: string
+  shape?: string
   mood?: Mood | "asleep"
   /** Follow the pointer with its eyes. For large faces only. */
   gaze?: boolean
@@ -52,6 +57,7 @@ export function BotFace({
   style?: React.CSSProperties
 }) {
   const h = hash(seed)
+  const body = SHAPES.findIndex((s) => s === shape)
   const eye = EYES[h % EYES.length]
   const gap = 7 + (h % 2)
   const root = useRef<HTMLSpanElement>(null)
@@ -97,7 +103,9 @@ export function BotFace({
     >
       <svg viewBox="0 0 40 40" className="size-full overflow-visible">
         <g className="bot-body">
-          <g fill="var(--bot)">{BODIES[(h >>> 4) % BODIES.length]}</g>
+          <g fill="var(--bot)">
+            {BODIES[body < 0 ? (h >>> 4) % BODIES.length : body]}
+          </g>
           <g className="bot-look">
             {mood === "asleep" ? (
               <g

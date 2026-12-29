@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import computer, config, connectors, db, events, oauth, providers, runner, scheduler, security
+from . import computer, config, connectors, db, events, initiative, oauth, providers, runner, scheduler, security
 
 router = APIRouter(prefix="/api")
 
@@ -69,6 +69,8 @@ async def state():
         ],
         "providers": [providers.public(p) for p in db.query("SELECT * FROM providers ORDER BY created")],
         "provider_kinds": {k: {"name": v["name"], "base_url": v["base_url"]} for k, v in providers.KINDS.items()},
+        "goals": db.query("SELECT * FROM goals ORDER BY created DESC"),
+        "ideas": db.query("SELECT * FROM ideas ORDER BY created DESC LIMIT 200"),
         "routines": db.query("SELECT * FROM routines ORDER BY created DESC"),
         "skills": db.query("SELECT * FROM skills ORDER BY name"),
         "connectors": [connectors.public(c) for c in db.query("SELECT * FROM connectors ORDER BY created")],
@@ -112,6 +114,9 @@ async def save_settings(body: SettingsIn):
         raise HTTPException(422, "The notification address must be an http or https URL")
     for key, value in body.model_dump(exclude_none=True).items():
         db.set_setting(key, value)
+    if body.timezone is not None:
+        for bot in db.query("SELECT * FROM bots"):
+            initiative.plan(bot)
     changed("settings")
     return settings()
 
@@ -180,6 +185,8 @@ class BotIn(BaseModel):
     model: str = ""
     autonomy: Literal["ask", "auto", "full"] = "ask"
     vision: bool = True
+    shape: str = Field("", pattern=r"^[a-f]?$")
+    checkins: Literal["off", "quiet", "active"] = "off"
 
 
 @router.post("/bots")
@@ -188,7 +195,7 @@ async def add_bot(body: BotIn):
     slug = base
     while db.one("SELECT id FROM bots WHERE slug = ?", slug) or slug in {"downloads", "uploads"}:
         slug = f"{base}-{secrets.token_hex(2)}"
-    row = db.insert("bots", slug=slug, **body.model_dump())
+    row = initiative.plan(db.insert("bots", slug=slug, **body.model_dump()))
     changed("bots")
     return row
 
@@ -196,7 +203,7 @@ async def add_bot(body: BotIn):
 @router.put("/bots/{id}")
 async def save_bot(id: str, body: BotIn):
     found(db.get("bots", id))
-    row = db.update("bots", id, **body.model_dump())
+    row = initiative.plan(db.update("bots", id, **body.model_dump()))
     changed("bots")
     return row
 
@@ -213,25 +220,43 @@ async def delete_bot(id: str):
                 db.update("conversations", c["id"], bot_ids=rest)
             else:
                 remove_conversation(c["id"])
-    for table in ("rules", "routines", "memories", "cli_sessions"):
+    for table in ("rules", "routines", "memories", "cli_sessions", "goals", "ideas"):
         db.execute(f"DELETE FROM {table} WHERE bot_id = ?", id)
     db.delete("bots", id)
     changed("bots")
 
 
+@router.post("/bots/{id}/chat")
+async def open_main_chat(id: str):
+    """The bot's main chat. The first time, the bot starts it."""
+    found(db.get("bots", id))
+    return initiative.meet(id)
+
+
+@router.post("/bots/{id}/check-in")
+async def check_in_now(id: str):
+    if reason := initiative.start(found(db.get("bots", id))):
+        raise HTTPException(409, reason)
+
+
 @router.get("/bots/{id}/memories")
 async def bot_memories(id: str):
-    return db.query("SELECT * FROM memories WHERE bot_id = ? ORDER BY created DESC", id)
+    """Its own, and those about the user that all bots share, which have no bot_id."""
+    return db.query("SELECT * FROM memories WHERE bot_id IN (?, '') ORDER BY created DESC", id)
 
 
 class MemoryIn(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class NewMemoryIn(MemoryIn):
+    shared: bool = False
+
+
 @router.post("/bots/{id}/memories")
-async def add_memory(id: str, body: MemoryIn):
+async def add_memory(id: str, body: NewMemoryIn):
     found(db.get("bots", id))
-    return db.insert("memories", bot_id=id, content=body.content)
+    return db.insert("memories", bot_id="" if body.shared else id, content=body.content)
 
 
 @router.put("/memories/{id}")
@@ -280,6 +305,9 @@ async def rename_conversation(id: str, body: TitleIn):
     return row
 
 
+PAGE = 300  # messages; the UI knows it too, to tell whether there are more
+
+
 def remove_conversation(id: str) -> None:
     for table in ("messages", "approvals", "cli_sessions"):
         db.execute(f"DELETE FROM {table} WHERE conversation_id = ?", id)
@@ -295,9 +323,13 @@ async def delete_conversation(id: str):
 
 
 @router.get("/conversations/{id}/messages")
-async def messages(id: str):
+async def messages(id: str, before: float | None = None):
+    """The newest page, or the one before a given time."""
     found(db.get("conversations", id))
-    rows = db.query("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created DESC LIMIT 300", id)
+    rows = db.query(
+        f"SELECT * FROM messages WHERE conversation_id = ? AND created < ? ORDER BY created DESC LIMIT {PAGE}",
+        id, before or time.time() + 60,
+    )  # fmt: skip
     return [runner.with_activity(m) for m in rows[::-1]]
 
 
@@ -351,6 +383,46 @@ async def decide(id: str, body: DecisionIn):
 @router.get("/approvals")
 async def approval_log():
     return db.query("SELECT * FROM approvals ORDER BY created DESC LIMIT 200")
+
+
+# --- goals and ideas ---------------------------------------------------------
+
+
+class GoalIn(BaseModel):
+    status: Literal["active", "done", "dropped"]
+
+
+@router.patch("/goals/{id}")
+async def save_goal(id: str, body: GoalIn):
+    row = found(db.update("goals", id, status=body.status, updated=time.time()))
+    changed("goals")
+    return row
+
+
+@router.delete("/goals/{id}")
+async def delete_goal(id: str):
+    found(db.delete("goals", id))
+    changed("goals")
+
+
+class IdeaIn(BaseModel):
+    accept: bool
+
+
+@router.post("/ideas/{id}")
+async def answer_idea(id: str, body: IdeaIn):
+    """Accepting one sends it to the bot as the user's message. Returns the chat it went to."""
+    idea = found(db.get("ideas", id))
+    if idea["status"] != "open":
+        raise HTTPException(409, "You already answered this one")
+    db.update("ideas", id, status="accepted" if body.accept else "dismissed")
+    changed("ideas")
+    if not body.accept:
+        return None
+    chat = db.get("conversations", idea["conversation_id"]) or runner.main_chat(idea["bot_id"])
+    text = f"Yes, go ahead: {idea['title']}"
+    runner.post(chat["id"], [{"type": "text", "text": text}], targets=[idea["bot_id"]])
+    return chat
 
 
 # --- routines, skills, connectors --------------------------------------------

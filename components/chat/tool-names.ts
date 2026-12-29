@@ -7,6 +7,7 @@ import {
   HandIcon,
   type LucideIcon,
   PlugIcon,
+  TargetIcon,
   TerminalIcon,
   UsersIcon,
 } from "lucide-react"
@@ -64,6 +65,12 @@ export function describeTool(part: ToolPart): {
       }
     case "remember":
       return { icon: BrainIcon, label: "Remembered", target: text("fact") }
+    case "save_goal":
+      return {
+        icon: TargetIcon,
+        label: "Updated the goal",
+        target: text("title"),
+      }
     case "forget":
       return { icon: BrainIcon, label: "Forgot a memory", target: "" }
     case "use_skill":
@@ -153,6 +160,9 @@ export function describeRunning({ name, input }: ToolPart): string {
     browser_scroll: "Scrolling",
     delegate: "Working on tasks in parallel",
     remember: "Saving a memory",
+    react: "Reacting",
+    save_goal: "Updating your goals",
+    suggest: "Having an idea",
     use_skill: "Reading a skill",
     update_plan: "Planning",
   }

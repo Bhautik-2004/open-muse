@@ -9,6 +9,7 @@ import {
   PlusIcon,
   ScrollTextIcon,
   SettingsIcon,
+  TargetIcon,
   Trash2Icon,
   UsersIcon,
 } from "lucide-react"
@@ -38,6 +39,7 @@ import type { Bot, Conversation } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const LINKS = [
+  { view: "goals", label: "Goals", icon: TargetIcon },
   { view: "routines", label: "Routines", icon: CalendarClockIcon },
   { view: "skills", label: "Skills", icon: ScrollTextIcon },
   { view: "connectors", label: "Connectors", icon: PlugIcon },
@@ -45,12 +47,17 @@ const LINKS = [
   { view: "settings", label: "Settings", icon: SettingsIcon },
 ]
 
+/** Go to the one ongoing chat with a bot. */
 export async function openBot(bot: Bot, conversations: Conversation[]) {
-  const latest = conversations.find(
-    (c) => c.kind === "dm" && c.bot_ids[0] === bot.id
+  const main = conversations.find((c) => c.main && c.bot_ids[0] === bot.id)
+  if (main) return go(`c/${main.id}`)
+  // The first time, the bot starts the conversation.
+  const created = await attempt(
+    api<Conversation>(`/bots/${bot.id}/chat`, "POST")
   )
-  if (latest) return go(`c/${latest.id}`)
-  await startChat([bot.id])
+  if (!created) return
+  await useStore.getState().refresh()
+  go(`c/${created.id}`)
 }
 
 export async function startChat(botIds: string[], title = "") {
@@ -159,6 +166,7 @@ export function Rail({ onExpand }: { onExpand: () => void }) {
                         key={botId}
                         seed={bot.slug}
                         color={bot.color}
+                        shape={bot.shape}
                         className="size-5"
                       />
                     )
@@ -198,7 +206,12 @@ function RailBot({ bot, active }: { bot: Bot; active: boolean }) {
       active={active}
       onClick={() => void openBot(bot, conversations)}
     >
-      <BotFace seed={bot.slug} color={bot.color} mood={mood} />
+      <BotFace
+        seed={bot.slug}
+        color={bot.color}
+        shape={bot.shape}
+        mood={mood}
+      />
       <RailStatus
         conversations={conversations.filter(
           (c) => c.kind === "dm" && c.bot_ids[0] === bot.id
@@ -383,6 +396,8 @@ function BotRow({
   const chats = conversations.filter(
     (c) => c.kind === "dm" && c.bot_ids[0] === bot.id
   )
+  const main = chats.find((c) => c.main)
+  const side = chats.filter((c) => !c.main)
   const hint =
     mood === "waiting"
       ? "Needs you"
@@ -398,7 +413,12 @@ function BotRow({
           onClick={() => void openBot(bot, conversations)}
         >
           {active && <Active />}
-          <BotFace seed={bot.slug} color={bot.color} mood={mood} />
+          <BotFace
+            seed={bot.slug}
+            color={bot.color}
+            shape={bot.shape}
+            mood={mood}
+          />
           <span className="min-w-0 flex-1">
             <span className="block truncate leading-tight font-medium">
               {bot.name}
@@ -452,16 +472,19 @@ function BotRow({
       />
       {active && chats.length > 0 && (
         <div className="mt-1 mb-2 ml-6 animate-in border-l-2 border-sidebar-accent pl-2 duration-200 fade-in slide-in-from-top-1">
-          {(all ? chats : chats.slice(0, 6)).map((c) => (
+          {main && side.length > 0 && (
+            <ChatRow chat={main} active={main.id === openId} />
+          )}
+          {(all ? side : side.slice(0, 5)).map((c) => (
             <ChatRow key={c.id} chat={c} active={c.id === openId} />
           ))}
-          {chats.length > 6 && (
+          {side.length > 5 && (
             <button
               type="button"
               className="w-full rounded-lg px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setAll(!all)}
             >
-              {all ? "Show fewer" : `Show all ${chats.length}`}
+              {all ? "Show fewer" : `Show all ${side.length}`}
             </button>
           )}
           <button
@@ -469,7 +492,7 @@ function BotRow({
             className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => void startChat([bot.id])}
           >
-            <PlusIcon className="size-3" /> New chat
+            <PlusIcon className="size-3" /> New side chat
           </button>
         </div>
       )}
@@ -521,6 +544,7 @@ function GroupRow({ chat, active }: { chat: Conversation; active: boolean }) {
                 key={b.id}
                 seed={b.slug}
                 color={b.color}
+                shape={b.shape}
                 className="size-6"
               />
             ))}

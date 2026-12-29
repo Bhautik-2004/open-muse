@@ -1,4 +1,4 @@
-import type { Autonomy, Engine } from "@/lib/types"
+import type { Autonomy, Checkins, Engine } from "@/lib/types"
 
 export const ENGINE_NAMES: Record<Exclude<Engine, "api">, string> = {
   claude: "Claude Code",
@@ -18,6 +18,18 @@ export const AUTONOMY: Record<Autonomy, { label: string; hint: string }> = {
   full: {
     label: "Full autonomy",
     hint: "Nothing waits. Only for bots you would leave unattended.",
+  },
+}
+
+export const CHECKINS: Record<Checkins, { label: string; hint: string }> = {
+  off: { label: "Never", hint: "It only answers." },
+  quiet: {
+    label: "When it matters",
+    hint: "Looks up once a day, and writes only if something is worth it.",
+  },
+  active: {
+    label: "Take initiative",
+    hint: "Looks up three times a day, and is quicker to write.",
   },
 }
 
@@ -49,6 +61,25 @@ export function clock(seconds: number): string {
     hour: "2-digit",
     minute: "2-digit",
   })
+}
+
+/** When a stretch of chat began: "Today 14:02", "Yesterday 09:15", "Mon 3 Mar 09:15". */
+export function moment(seconds: number): string {
+  const day = new Date(seconds * 1000)
+  const today = new Date()
+  const days = Math.round(
+    (new Date(today).setHours(0, 0, 0, 0) -
+      new Date(day).setHours(0, 0, 0, 0)) /
+      86_400_000
+  )
+  if (days > 1)
+    return `${day.toLocaleDateString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: day.getFullYear() === today.getFullYear() ? undefined : "numeric",
+    })} ${clock(seconds)}`
+  return `${days === 1 ? "Yesterday" : "Today"} ${clock(seconds)}`
 }
 
 export function bytes(n: number): string {

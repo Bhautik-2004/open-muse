@@ -283,6 +283,9 @@
     animation: bubble-in 0.45s var(--spring) both;
     transform-origin: 48px 100%;
   }
+  .reaction-in {
+    animation: reaction-in 0.5s var(--spring) both;
+  }
   .status-in {
     animation: status-in 0.25s cubic-bezier(0.23, 1, 0.32, 1);
   }
@@ -395,6 +398,12 @@
   from {
     opacity: 0;
     transform: translateY(16px) scale(0.9);
+  }
+}
+@keyframes reaction-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.2) rotate(-25deg);
   }
 }
 @keyframes status-in {

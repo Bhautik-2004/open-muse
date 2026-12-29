@@ -47,7 +47,7 @@ The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server
 Mac with an Apple chip or another ARM machine, build it yourself:
 
 ```bash
-git clone --branch v0.1.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.2.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 docker compose up -d --build
 ```
@@ -57,7 +57,13 @@ updates, backups and common problems.
 
 ## What it does
 
-- **Bots with a job.** Each has a name, instructions, a model, its own memory and its own folder.
+- **Bots with a job.** Each has a name, instructions, a model, its own memory and its own folder. What they learn about
+  you is shared, so you only say it once.
+- **One ongoing chat.** A new bot introduces itself and asks what it needs to know. You keep talking in one main chat,
+  with side chats for separate topics.
+- **They write first.** A bot looks up once or three times a day, checks its goals and your recent chat, and messages you
+  only if something is worth it. It can look but not act. You choose how much, or turn it off.
+- **Goals and ideas.** Bots track what you are working towards, and offer next steps you accept with one tap.
 - **A computer you can watch.** A Linux desktop with Chromium and a shell. Look on live, or take control.
 - **Approvals.** Consequential actions wait for you: allow once, always allow, or deny and say what to do instead. An
   optional second model can review them first.
@@ -96,6 +102,7 @@ through Sentinel, which runs outside the computer where a bot cannot switch it o
 | ---------------------------------------- | ------------------------------------- |
 | `app/`, `components/`, `lib/`            | UI: Next.js, shadcn/ui, Tailwind      |
 | `server/muse/runner.py`                  | Runs bots, groups and subagents       |
+| `server/muse/initiative.py`              | First meetings and check-ins          |
 | `server/muse/sentinel.py`                | Decides what needs approval           |
 | `server/muse/tools.py`                   | The tools bots have                   |
 | `server/muse/providers.py`, `engines.py` | Model APIs, and the CLI engines       |
@@ -119,6 +126,8 @@ Read this before giving a bot anything that matters.
 - **Previews are sandboxed.** HTML and diagrams run in a frame that cannot read Open Muse or its session. Pages can load
   scripts and fonts from a few public CDNs but nothing else. A page can still navigate its own frame to another site,
   so treat one built from untrusted content with care.
+- **Check-ins run while you are away.** They can read, browse and take notes, but anything that would need your approval
+  is refused, at every autonomy level. Each one uses your model, and long main chats are summarized with it now and then.
 - **All bots share one computer.** Files and signed-in websites are visible to every bot. Do not treat bots as
   isolated from each other. Run a second instance for that.
 - **Signing in to connectors** works at `http://localhost` or over HTTPS, because services refuse to send people back to

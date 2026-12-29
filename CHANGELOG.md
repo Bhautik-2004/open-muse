@@ -2,6 +2,27 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## [0.2.0] - 2026-12-29
+
+Bots feel more like teammates.
+
+- **First meeting:** a new bot introduces itself, asks a few questions and offers a first task.
+- **Check-ins:** bots can write to you first, when something is worth it. They look but cannot act. New bots look up once a
+  day; bots you already have stay as they were until you change "Writes to you first".
+- **Main chat:** each bot has one ongoing chat, and the others are side chats. The chat you last used with a bot becomes its
+  main one. With API models, the older part of a long main chat is folded into a recap.
+- **Goals**, tracked by a bot with steps and progress, and **ideas** you accept with one tap.
+- **Shared facts:** what a bot learns about you can be known to all of them.
+- Replies read like messages: short bubbles, with the work tucked away. You can pick a bot's shape.
+- **Reactions:** now and then a bot puts an emoji on your message, sometimes as its whole answer.
+- A new icon: the Open Muse face.
+- Browser notifications show what the bot said. The push address still gets only a title.
+
+### Upgrading
+
+Back up the `data` volume first. The database is upgraded on the first start, and 0.1.0 was not made to read it afterwards.
+The [installation guide](https://github.com/Bhautik-2004/open-muse/blob/v0.2.0/docs/INSTALL.md) covers updates and backups.
+
 ## [0.1.0] - 2026-12-29
 
 The first release: self-hosted AI teammates that have their own computer.
@@ -35,4 +56,5 @@ Then open <http://localhost:8000>. The [installation guide](https://github.com/B
 - OpenCode's free models refuse to work with Open Muse.
 - It was tested in Chrome. Firefox, Safari, and running without Docker on macOS and Linux are untested.
 
+[0.2.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.1.0

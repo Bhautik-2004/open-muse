@@ -95,7 +95,13 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
             ]
             return (
               <li key={r.id} className="flex items-center gap-3 py-3">
-                {bot && <BotFace seed={bot.slug} color={bot.color} />}
+                {bot && (
+                  <BotFace
+                    seed={bot.slug}
+                    color={bot.color}
+                    shape={bot.shape}
+                  />
+                )}
                 <button
                   type="button"
                   className="min-w-0 flex-1 text-left"

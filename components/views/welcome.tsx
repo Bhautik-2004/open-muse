@@ -5,6 +5,7 @@ import { useState } from "react"
 
 import { BotDialog, type BotDraft } from "@/components/bot-dialog"
 import { BotFace } from "@/components/bot-face"
+import { IdeaCard } from "@/components/chat/cards"
 import { openBot } from "@/components/sidebar"
 import { Button } from "@/components/ui/button"
 import { useMood, useStore } from "@/lib/store"
@@ -89,6 +90,7 @@ export function Welcome({ menu }: { menu: React.ReactNode }) {
           )}
         </div>
         {bots.length > 0 && <Stage bots={bots} onAdd={() => start(null)} />}
+        <Ideas />
         <section className="px-3 pt-10 md:px-8">
           {bots.length > 0 && (
             <h2 className="mb-3 px-2 text-xl font-semibold">
@@ -139,6 +141,46 @@ export function Welcome({ menu }: { menu: React.ReactNode }) {
         onOpenChange={setOpen}
       />
     </>
+  )
+}
+
+/** What your bots would like to do for you. */
+function Ideas() {
+  const bots = useStore((s) => s.bots)
+  const ideas = useStore((s) => s.ideas)
+  const open = ideas.filter((i) => i.status === "open").slice(0, 6)
+  if (!open.length) return null
+  return (
+    <section className="px-5 pt-10 md:px-10">
+      <h2 className="mb-3 text-xl font-semibold">Ideas for you</h2>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {open.map((idea) => {
+          const bot = bots.find((b) => b.id === idea.bot_id)
+          return (
+            <li key={idea.id}>
+              <IdeaCard
+                id={idea.id}
+                title={idea.title}
+                why={idea.why}
+                from={
+                  bot && (
+                    <span className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                      <BotFace
+                        seed={bot.slug}
+                        color={bot.color}
+                        shape={bot.shape}
+                        className="size-5"
+                      />
+                      {bot.name}
+                    </span>
+                  )
+                }
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -201,6 +243,7 @@ function Performer(props: { bot: Bot; size: number; order: number }) {
           <BotFace
             seed={bot.slug}
             color={bot.color}
+            shape={bot.shape}
             mood={mood}
             gaze
             style={

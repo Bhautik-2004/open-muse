@@ -306,6 +306,7 @@ async def test_static_does_not_escape(api, tmp_path, monkeypatch):
 async def test_use_skill_is_offered_only_when_there_is_one(api):
     class Run:
         depth = 0
+        checkin = False
 
     def offered():
         return "use_skill" in [t["name"] for t in tools.specs(Run)]

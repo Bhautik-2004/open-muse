@@ -153,6 +153,7 @@ export function Composer({
                   <BotFace
                     seed={bot.slug}
                     color={bot.color}
+                    shape={bot.shape}
                     className="size-5"
                   />
                   {bot.name}

@@ -55,6 +55,7 @@ function Peeker(props: {
       <BotFace
         seed={bot.slug}
         color={bot.color}
+        shape={bot.shape}
         mood={shown}
         gaze={!draft}
         className={cn(

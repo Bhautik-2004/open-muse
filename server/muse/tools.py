@@ -45,6 +45,12 @@ class Tool:
 
 TOOLS: dict[str, Tool] = {}
 
+# A check-in happens while nobody is watching. It may look around, not start work or wait for an answer.
+NOT_IN_CHECKINS = {
+    "delegate", "request_takeover", "update_plan", "save_skill", "create_routine", "delete_routine",
+    "react",
+}  # fmt: skip
+
 
 def tool(name: str, description: str, required: dict | None = None, optional: dict | None = None, solo_only=False):
     props = {**(required or {}), **(optional or {})}
@@ -67,6 +73,7 @@ def specs(run: "Run") -> list[dict]:
         {"name": t.name, "description": t.description, "schema": t.schema}
         for t in TOOLS.values()
         if not (run.depth and t.solo_only)
+        and not (run.checkin and t.name in NOT_IN_CHECKINS)
         # Small models call whatever is on offer, so do not offer what cannot work.
         and not (t.name == "use_skill" and not db.one("SELECT 1 FROM skills LIMIT 1"))
     ]
@@ -81,6 +88,8 @@ async def call(run: "Run", name: str, args: dict) -> Result:
             t = TOOLS[name]
             if run.depth and t.solo_only:
                 raise ToolError("Subagents cannot use this tool.")
+            if run.checkin and name in NOT_IN_CHECKINS:
+                raise ToolError("This is not available in a check-in. Offer it to the user with suggest instead.")
             missing = [k for k in t.schema["required"] if k not in args]
             unknown = [k for k in args if k not in t.schema["properties"]]
             if missing or unknown:
@@ -342,17 +351,24 @@ async def request_takeover(run, reason: str):
     "remember",
     "Save one lasting fact: a preference, a person, a decision, how something is done. Never secrets.",
     {"fact": s("One self-contained sentence.")},
+    {
+        "about_user": {
+            "type": "boolean",
+            "description": "True for facts about the user themselves, such as their name, work, people and tastes. "
+            "All their bots then know it. Leave out for what only matters to your own job.",
+        }
+    },
     solo_only=True,
 )
-async def remember(run, fact: str):
-    row = db.insert("memories", bot_id=run.bot["id"], content=fact.strip()[:2000])
+async def remember(run, fact: str, about_user: bool = False):
+    row = db.insert("memories", bot_id="" if about_user is True else run.bot["id"], content=fact.strip()[:2000])
     events.publish("changed", what="memories", bot_id=run.bot["id"])
     return f"Remembered (id {row['id']})."
 
 
 @tool("forget", "Delete a memory that is wrong or outdated.", {"id": s("Memory id.")}, solo_only=True)
 async def forget(run, id: str):
-    if not db.execute("DELETE FROM memories WHERE id = ? AND bot_id = ?", id, run.bot["id"]):
+    if not db.execute("DELETE FROM memories WHERE id = ? AND bot_id IN (?, '')", id, run.bot["id"]):
         raise ToolError("There is no memory with that id.")
     events.publish("changed", what="memories", bot_id=run.bot["id"])
     return "Forgotten."
@@ -440,6 +456,133 @@ async def delete_routine(run, id: str):
         raise ToolError("You have no routine with that id.")
     events.publish("changed", what="routines")
     return "Deleted."
+
+
+# --- reactions ---------------------------------------------------------------
+
+
+@tool(
+    "react",
+    "Put one emoji on a message from the user, the way people do in a chat. Use it when they share a win or good news, "
+    "make a joke, say thanks, or say something that only needs a nod. Not on ordinary requests and questions.",
+    {"emoji": s("A single emoji.")},
+    {
+        "quote": s(
+            "A few exact words from an earlier message, to react to that one. Leave out for their latest message."
+        )
+    },
+    solo_only=True,
+)
+async def react(run, emoji: str, quote: str = ""):
+    emoji = emoji.strip()
+    if not emoji or len(emoji) > 10 or any(c.isalnum() or c.isspace() or c.isascii() for c in emoji):
+        raise ToolError("Give a single emoji.")
+    if not quote and (not run.asked or run.asked["role"] != "user"):
+        raise ToolError("There is no new message from the user to react to.")
+    recent = db.query(
+        "SELECT * FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created DESC LIMIT 30",
+        run.conversation["id"],
+    )
+
+    def mine(message: dict) -> bool:
+        return any(r["bot_id"] == run.bot["id"] for r in message["reactions"] or [])
+
+    if quote:
+        words = " ".join(quote.lower().split())
+        # Not the newest, which may well repeat the words: "you did not react to ..."
+        recent = [m for m in recent if not run.asked or m["id"] != run.asked["id"]]
+        said = (" ".join(p["text"] for p in m["parts"] if p["type"] == "text") for m in recent)
+        target = next(
+            (m for m, text in zip(recent, said, strict=True) if words in " ".join(text.lower().split())), None
+        )
+        if not target:
+            raise ToolError("None of their earlier messages contains those words.")
+    else:
+        recent = [m for m in recent if m["created"] <= run.asked["created"]]
+        target = recent[0]
+        if len(recent) > 2 and mine(recent[1]) and mine(recent[2]):
+            # Reactions mean something because they are not automatic.
+            raise ToolError("You reacted to their last two messages. Leave this one, and answer in words.")
+    others = [r for r in target["reactions"] or [] if r["bot_id"] != run.bot["id"]]
+    row = db.update("messages", target["id"], reactions=[*others, {"bot_id": run.bot["id"], "emoji": emoji}])
+    events.publish("message", message=row)
+    return "They see it. If that says it all, end here without writing anything. Otherwise carry on."
+
+
+# --- goals and ideas ---------------------------------------------------------
+
+
+@tool(
+    "save_goal",
+    "Track something the user wants to reach over days or weeks, with the steps to get there. They see it under "
+    "Goals. Give the id to update one, and keep it true as things move. Not for a task you finish in this reply.",
+    {"title": s("What they want to reach, in a few words.")},
+    {
+        "id": s("The goal to update. Leave out for a new one."),
+        "steps": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"step": s("What."), "done": {"type": "boolean"}},
+                "required": ["step", "done"],
+            },
+            "description": "The whole list each time.",
+        },
+        "note": s("Where it stands, in one sentence."),
+        "status": s("", enum=["active", "done", "dropped"]),
+    },
+    solo_only=True,
+)
+async def save_goal(run, title: str, id: str = "", steps: list | None = None, note: str = "", status: str = "active"):
+    values = {"title": title.strip()[:200], "status": status if status in ("done", "dropped") else "active"}
+    if not values["title"]:
+        raise ToolError("Give the goal a title.")
+    if steps is not None:
+        values["steps"] = [
+            {"step": str(i.get("step", ""))[:300], "done": i.get("done") is True} for i in steps if isinstance(i, dict)
+        ][:30]
+    if note:
+        values["note"] = note[:500]
+    values["updated"] = time.time()
+    if id:
+        if not db.one("SELECT id FROM goals WHERE id = ? AND bot_id = ?", id, run.bot["id"]):
+            raise ToolError("You have no goal with that id.")
+        row = db.update("goals", id, **values)
+    else:
+        row = db.insert("goals", bot_id=run.bot["id"], **{"steps": [], "note": "", **values})
+    if not any(p["type"] == "goal" and p["id"] == row["id"] for p in run.parts):
+        run.add_part({"type": "goal", "id": row["id"], "title": row["title"]})
+    events.publish("changed", what="goals")
+    return f"Saved (id {row['id']})."
+
+
+MAX_IDEAS = 5  # open at once, per bot
+
+
+@tool(
+    "suggest",
+    "Offer the user one concrete thing you could do next. It appears as a card they can accept with one tap, so do "
+    "not repeat it in your reply. Only for something clearly useful to them now, and at most one per reply.",
+    {
+        "title": s("What you would do, starting with a verb, in under ten words."),
+        "why": s("Why it is worth it, or what they would get. One sentence."),
+    },
+    solo_only=True,
+)
+async def suggest(run, title: str, why: str):
+    title = title.strip()[:120]
+    mine = db.query("SELECT * FROM ideas WHERE bot_id = ? AND status = 'open'", run.bot["id"])
+    if any(i["title"].lower() == title.lower() for i in mine):
+        raise ToolError("You already suggested this and it is still open.")
+    if len(mine) >= MAX_IDEAS:
+        raise ToolError("The user already has enough open suggestions from you. Wait until they answer some.")
+    row = db.insert(
+        "ideas", bot_id=run.bot["id"], conversation_id=run.conversation["id"], title=title, why=why.strip()[:400],
+        status="open",
+    )  # fmt: skip
+    run.add_part({"type": "idea", "id": row["id"], "title": row["title"], "why": row["why"]})
+    events.publish("changed", what="ideas")
+    return "Shown to the user."
 
 
 # --- working ----------------------------------------------------------------

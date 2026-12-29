@@ -67,6 +67,19 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
 
   const approvals = allApprovals.filter((a) => a.conversation_id === id)
 
+  const earlier = useStore((s) => s.earlier[id])
+  const loadEarlier = useStore((s) => s.loadEarlier)
+  async function showEarlier() {
+    const el = scroller.current
+    const below = el ? el.scrollHeight - el.scrollTop : 0
+    pinned.current = false
+    await loadEarlier(id)
+    // Stay on the message you were reading, now that there is more above it.
+    requestAnimationFrame(() => {
+      if (el) el.scrollTop = el.scrollHeight - below
+    })
+  }
+
   // Follow new content unless the user has scrolled up to read.
   useLayoutEffect(() => {
     const el = scroller.current
@@ -126,7 +139,11 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
               <p className="truncate text-xs text-muted-foreground">
                 {group
                   ? bots.map((b) => b.name).join(", ")
-                  : [lead?.role, lead && AUTONOMY[lead.autonomy].label]
+                  : [
+                      !conversation.main && `Side chat: ${conversation.title}`,
+                      lead?.role,
+                      lead && AUTONOMY[lead.autonomy].label,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
               </p>
@@ -172,7 +189,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                     )
                   }
                 >
-                  New chat
+                  {group ? "New chat" : "New side chat"}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   variant="destructive"
@@ -197,7 +214,19 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
               setAway(far)
             }}
           >
-            <div className="mx-auto max-w-3xl space-y-7 px-4 py-6">
+            <div className="mx-auto max-w-3xl px-4 py-6">
+              {earlier && (
+                <div className="mb-6 text-center">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    onClick={() => void showEarlier()}
+                  >
+                    Show earlier messages
+                  </Button>
+                </div>
+              )}
               {messages?.length === 0 && lead && (
                 <div className="pt-[14vh]">
                   <h2 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
@@ -208,15 +237,17 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                   <p className="mt-3 max-w-lg text-muted-foreground">
                     {group
                       ? `${lead.name} answers unless you @mention someone else. Bots can hand work to each other.`
-                      : "It keeps working if you close this page, and comes back when it needs you."}
+                      : `For something separate from your main chat. ${lead.name} still knows what it remembers about you.`}
                   </p>
                 </div>
               )}
-              {messages?.map((m) => (
+              {messages?.map((m, i) => (
                 <MessageView
                   key={m.id}
                   message={m}
                   bot={allBots.find((b) => b.id === m.bot_id)}
+                  group={group}
+                  after={messages[i - 1]}
                 />
               ))}
             </div>
@@ -309,5 +340,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
 
 function HeaderFace({ bot, conversation }: { bot: Bot; conversation: string }) {
   const mood = useMood(bot.id, conversation)
-  return <BotFace seed={bot.slug} color={bot.color} mood={mood} />
+  return (
+    <BotFace seed={bot.slug} color={bot.color} shape={bot.shape} mood={mood} />
+  )
 }

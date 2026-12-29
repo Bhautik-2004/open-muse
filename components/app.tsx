@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { ActivityView } from "@/components/views/activity"
 import { ConnectorsView } from "@/components/views/connectors"
+import { GoalsView } from "@/components/views/goals"
 import { RoutinesView } from "@/components/views/routines"
 import { SettingsView } from "@/components/views/settings"
 import { SkillsView } from "@/components/views/skills"
@@ -115,6 +116,8 @@ function Shell() {
         )}
         {view === "c" && id ? (
           <Chat key={id} id={id} menu={menuButton} />
+        ) : view === "goals" ? (
+          <GoalsView menu={menuButton} />
         ) : view === "routines" ? (
           <RoutinesView menu={menuButton} />
         ) : view === "skills" ? (

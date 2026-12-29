@@ -53,6 +53,12 @@ def tick(now: float) -> None:
             log.exception("routine %s failed to start", routine["id"])
             db.update("routines", routine["id"], enabled=0)
         events.publish("changed", what="routines")
+    from . import initiative
+
+    try:
+        initiative.tick(now)
+    except Exception:
+        log.exception("check-ins failed to start")
 
 
 async def loop() -> None:

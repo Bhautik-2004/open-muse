@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import contextlib
+import json
 import logging
 import re
 import secrets
@@ -18,6 +19,9 @@ log = logging.getLogger(__name__)
 
 START_BUDGET = 300_000  # characters of history sent to a model, halved if the model says it is too long
 MIN_BUDGET = 12_000
+RECAP_AT = 120_000  # characters of a main chat after which its older part is folded into a recap
+RECAP_KEEP = 30_000  # and how much of the newest part stays word for word
+CHECKIN_STEPS = 15
 MAX_HOPS = 12  # bot-to-bot handoffs per user message in a group
 TOO_LONG = re.compile(r"context.{0,20}(length|window|limit)|too long|too large|maximum.{0,30}tokens|exceed", re.I)
 
@@ -26,6 +30,7 @@ _current: ContextVar[dict | None] = ContextVar("current_part", default=None)
 _waiting: dict[str, asyncio.Future] = {}
 runs_by_token: dict[str, "Run"] = {}
 _workers: dict[str, "Worker"] = {}
+checkins: dict[str, asyncio.Task] = {}  # by conversation; see initiative.py
 _background: set[asyncio.Task] = set()
 
 
@@ -75,8 +80,9 @@ def spawn(coro) -> asyncio.Task:
     return task
 
 
-def notify(title: str, conversation_id: str) -> None:
-    events.publish("notify", title=title, conversation_id=conversation_id)
+def notify(title: str, conversation_id: str, preview: str = "") -> None:
+    """The preview stays between this server and its own UI. The push address may be a public topic."""
+    events.publish("notify", title=title, preview=preview[:200], conversation_id=conversation_id)
     if url := db.setting("notify_url"):
 
         async def push():
@@ -95,7 +101,7 @@ def save_image(b64: str) -> str:
 
 
 class Run:
-    def __init__(self, bot: dict, conversation: dict, parent: "Run | None" = None, task: str = ""):
+    def __init__(self, bot: dict, conversation: dict, parent: "Run | None" = None, task: str = "", checkin=False):
         self.bot, self.conversation, self.parent = bot, conversation, parent
         self.depth = parent.depth + 1 if parent else 0
         self.home = f"{config.WORKSPACE}/{bot['slug']}"
@@ -104,9 +110,11 @@ class Run:
         self.step = 0
         self.usage = {"input": 0, "output": 0}
         self.recent: list[str] = parent.recent if parent else []
-        self.task = task
-        self.request = parent.request if parent else ""
+        self.task = task  # set when this run answers a task of its own and not the chat: subagents and check-ins
+        self.checkin = checkin
+        self.request = parent.request if parent else task
         self.seen = 0.0
+        self.asked: dict | None = None  # the message this run answers
         self.message_id = parent.message_id if parent else ""
         self.activity = "Thinking"  # what it is doing between tool calls; shown live, never stored
         self.card: dict | None = None  # for a subagent, the delegate call it belongs to
@@ -158,7 +166,7 @@ class Run:
             self.changed()
 
     def changed(self) -> None:
-        if self.parent:
+        if self.parent or self.checkin:  # neither has a message on screen
             return
         if not self._flush_handle:
 
@@ -196,6 +204,9 @@ class Run:
             if part["type"] == "text":
                 texts.append(part["text"])
         return "\n".join(reversed(texts)).strip()
+
+    def only_reacted(self) -> bool:
+        return bool(self.parts) and all(p["type"] == "tool" and p["name"] == "react" for p in self.parts)
 
     # -- tools ------------------------------------------------------------
 
@@ -290,6 +301,8 @@ class Run:
 
     async def gate(self, action: sentinel.Action, ask: bool = False) -> bool:
         """Returns whether the user was asked. Raises if the action may not go ahead."""
+        if self.checkin and (ask or action.consequential or action.forbidden):
+            raise tools.ToolError("A check-in can look but not act. Offer this to the user with suggest instead.")
         if ask:
             verdict = sentinel.Verdict(sentinel.ASK)
         else:
@@ -359,6 +372,7 @@ class Run:
             self.seen = rows[-1]["created"]
         asked = [m for m in rows if m["role"] in ("user", "event")]
         if asked:
+            self.asked = asked[-1]
             self.request = prompts.plain_text(asked[-1])
         return rows
 
@@ -370,6 +384,7 @@ class Run:
         )  # fmt: skip
         if rows:
             self.seen = rows[-1]["created"]
+            self.asked = rows[-1]
             self.request += "\n\n" + "\n".join(map(prompts.plain_text, rows))
         return rows
 
@@ -379,19 +394,58 @@ class Run:
         else:
             await engines.think(self)
 
+    async def _recap(self, provider: dict, rows: list[dict]) -> list[dict]:
+        """A main chat never ends, so its older part becomes a recap. Returns the messages still sent in full."""
+        rows = [m for m in rows if m["created"] > (self.conversation["recap_until"] or 0)]
+        if sum(map(prompts._size, prompts.build_history(rows, self.bot, False))) <= RECAP_AT:
+            return rows
+        keep, size = len(rows) - 1, 0
+        while keep > 0 and size < RECAP_KEEP:
+            size += len(str(rows[keep]["parts"]))
+            keep -= 1
+        while keep < len(rows) - 1 and rows[keep]["role"] == "bot":  # start on something the bot was asked
+            keep += 1
+        old = rows[:keep]
+        if not old:
+            return rows
+        self.set_activity("Going back over the chat")
+        before = self.conversation["recap"]
+        chat = (f"# Earlier recap\n{before}\n\n" if before else "") + engines.transcript(old, self.bot, False)
+        try:
+            turn = await providers.stream(
+                provider, self.bot["model"], prompts.RECAP, [{"role": "user", "text": chat}], max_tokens=4000
+            )
+        except Exception as e:  # not worth failing the reply over: the history is trimmed to fit instead
+            log.warning("could not write a recap: %s", e)
+            return rows
+        if not turn.text.strip():
+            return rows
+        self.usage["input"] += turn.usage.get("input", 0)
+        self.usage["output"] += turn.usage.get("output", 0)
+        self.conversation = db.update(
+            "conversations", self.conversation["id"], recap=turn.text.strip(), recap_until=old[-1]["created"]
+        )
+        return rows[keep:]
+
     async def _think_api(self) -> None:
         provider = db.get("providers", self.bot["provider_id"] or "")
         if not provider or not self.bot["model"]:
             raise RunError(f"{self.bot['name']} has no model yet. Choose one in the bot's settings.")
         group = self.conversation["kind"] == "group"
-        if self.parent:
+        if self.parent or self.task:
             history = [{"role": "user", "text": self.task, "images": []}]
         else:
-            history = prompts.build_history(self.messages(), self.bot, group)
+            rows = self.messages()
+            if self.conversation.get("main"):
+                rows = await self._recap(provider, rows)
+            history = prompts.build_history(rows, self.bot, group)
+            if recap := self.conversation.get("recap"):
+                history[0]["text"] = f"[Recap of the chat before this]\n{recap}\n\n{history[0]['text']}"
         system = prompts.system_prompt(self.bot, self.conversation, self.home, self.depth)
         specs = tools.specs(self)
         budget = START_BUDGET
-        for _ in range(config.MAX_STEPS):
+        limit = CHECKIN_STEPS if self.checkin else config.MAX_STEPS
+        for _ in range(limit):
             self.step += 1
             self.set_activity("Thinking")
             history = prompts.fit(history, budget, self.task or self.request)
@@ -422,7 +476,7 @@ class Run:
                         {"id": call["id"], "text": result.text, "image": result.image, "error": result.error}
                     )
                 history.append({"role": "tool", "results": results})
-            new = [] if self.parent else self.absorb()
+            new = [] if self.parent or self.task else self.absorb()
             if new:
                 # Continue below what the user just said, so the chat still reads in order.
                 self.close_message("done")
@@ -431,7 +485,7 @@ class Run:
                 worker(self.conversation["id"]).drop(self.bot["id"])
             elif not turn.calls:
                 return
-        raise RunError(f"Stopped after {config.MAX_STEPS} steps. Send a message to continue.")
+        raise RunError(f"Stopped after {limit} steps. Send a message to continue.")
 
     async def start(self) -> None:
         self.open_message()
@@ -482,8 +536,9 @@ class Worker:
                 await run.start()
                 if conversation["kind"] == "group":
                     self._hand_off(run, conversation)
-                if not self.queue:
-                    notify(f"{bot['name']} is done: {conversation['title']}", self.id)
+                if not self.queue and (run.final_text() or not run.only_reacted()):
+                    what = "replied" if conversation["main"] else f"is done: {conversation['title']}"
+                    notify(f"{bot['name']} {what}", self.id, run.final_text())
         finally:
             self.task = None
             if not self.queue:
@@ -527,7 +582,30 @@ def new_conversation(bot_ids: list[str], title: str = "New chat") -> dict:
     return row
 
 
+def main_chat(bot_id: str) -> dict:
+    """The one ongoing chat with a bot. Everything else is a side chat."""
+    found = db.one(
+        "SELECT * FROM conversations WHERE main = 1 AND kind = 'dm' AND bot_ids = ? ORDER BY created",
+        json.dumps([bot_id]),
+    )
+    if found:
+        return found
+    row = db.update("conversations", new_conversation([bot_id], "Main chat")["id"], main=1)
+    events.publish("changed", what="conversations")
+    return row
+
+
+def busy(conversation_id: str) -> bool:
+    return conversation_id in _workers
+
+
+def drop_checkin(conversation_id: str) -> None:
+    if task := checkins.pop(conversation_id, None):
+        task.cancel()
+
+
 def post(conversation_id: str, parts: list[dict], role: str = "user", targets: list[str] | None = None) -> dict:
+    drop_checkin(conversation_id)  # it was about to speak for a moment that has passed
     conversation = db.get("conversations", conversation_id)
     message = db.insert("messages", conversation_id=conversation_id, role=role, parts=parts, status="done")
     text = prompts.plain_text(message)
@@ -547,11 +625,14 @@ def post(conversation_id: str, parts: list[dict], role: str = "user", targets: l
 
 
 async def stop(conversation_id: str) -> None:
+    drop_checkin(conversation_id)
     if w := _workers.get(conversation_id):
         await w.stop()
 
 
 async def stop_all() -> None:
+    for id in list(checkins):
+        drop_checkin(id)
     await asyncio.gather(*(w.stop() for w in list(_workers.values())))
 
 

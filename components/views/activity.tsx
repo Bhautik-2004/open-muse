@@ -49,7 +49,9 @@ function Log() {
               href={`#/c/${a.conversation_id}`}
               className="flex items-center gap-3 py-3 text-sm"
             >
-              {bot && <BotFace seed={bot.slug} color={bot.color} />}
+              {bot && (
+                <BotFace seed={bot.slug} color={bot.color} shape={bot.shape} />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{a.title}</span>
                 <span className="block truncate text-xs text-muted-foreground">

@@ -1,6 +1,8 @@
 export type Engine = "api" | "claude" | "codex" | "opencode"
 export type Autonomy = "ask" | "auto" | "full"
 
+export type Checkins = "off" | "quiet" | "active"
+
 export type Bot = {
   id: string
   name: string
@@ -13,6 +15,13 @@ export type Bot = {
   model: string
   autonomy: Autonomy
   vision: boolean
+  /** The body the user picked, or "" for the one its name gives it. */
+  shape: string
+  checkins: Checkins
+  next_checkin: number | null
+  last_checkin: number | null
+  /** How the last check-in went, in words. */
+  checkin_note: string
 }
 
 export type Conversation = {
@@ -20,6 +29,8 @@ export type Conversation = {
   kind: "dm" | "group"
   title: string
   bot_ids: string[]
+  /** The one ongoing chat with a bot. The others are side chats. */
+  main: boolean
   updated: number
   read_at: number
 }
@@ -55,6 +66,10 @@ export type Part =
   | { type: "error"; text: string }
   | { type: "file"; path: string; name: string; image?: string | null }
   | { type: "routine"; title: string }
+  | { type: "hello" }
+  | { type: "checkin" }
+  | { type: "idea"; id: string; title: string; why: string }
+  | { type: "goal"; id: string; title: string }
   | {
       type: "plan"
       steps: { step: string; status: "pending" | "active" | "done" }[]
@@ -68,6 +83,8 @@ export type Message = {
   bot_id: string | null
   parts: Part[]
   status: "running" | "done" | "error" | "stopped" | "interrupted"
+  /** Emoji that bots put on it. */
+  reactions: { bot_id: string; emoji: string }[] | null
   usage: { input: number; output: number; seconds?: number } | null
   /** What the bot is doing right now. Only on running messages. */
   activity?: string
@@ -86,6 +103,25 @@ export type Approval = {
   rule_key: string
   status: "pending" | "approved" | "denied" | "expired"
   note: string | null
+  created: number
+}
+
+export type Goal = {
+  id: string
+  bot_id: string
+  title: string
+  note: string
+  steps: { step: string; done: boolean }[]
+  status: "active" | "done" | "dropped"
+  updated: number
+}
+
+export type Idea = {
+  id: string
+  bot_id: string
+  title: string
+  why: string
+  status: "open" | "accepted" | "dismissed"
   created: number
 }
 
@@ -151,6 +187,8 @@ export type State = {
   running: string[]
   providers: Provider[]
   provider_kinds: Record<string, { name: string; base_url: string | null }>
+  goals: Goal[]
+  ideas: Idea[]
   routines: Routine[]
   skills: Skill[]
   connectors: Connector[]

@@ -210,7 +210,8 @@ def transcript(messages: list[dict], bot: dict, group: bool) -> str:
     for m in messages:
         if m["role"] == "bot" and m["bot_id"] == bot["id"]:
             if text := prompts.plain_text(m):
-                lines.append(f"[You replied earlier]\n{text}")
+                how = "wrote this on your own" if prompts.unprompted(m) else "replied"
+                lines.append(f"[You {how} earlier]\n{text}")
         else:
             lines.append(prompts.incoming(m, group))
     return "\n\n".join(lines)[-100_000:]
@@ -220,16 +221,18 @@ async def think(run: "Run") -> None:
     bot, conversation = run.bot, run.conversation
     engine = bot["engine"]
     group = conversation["kind"] == "group"
-    messages = [] if run.parent else run.messages()
+    messages = [] if run.parent or run.task else run.messages()
     seen = run.seen
     saved = None
-    if not run.parent:
+    if not (run.parent or run.task):
         saved = db.one(
             "SELECT * FROM cli_sessions WHERE bot_id = ? AND conversation_id = ? AND engine = ?",
             bot["id"], conversation["id"], engine,
         )  # fmt: skip
     if saved:
-        new = [m for m in messages if m["created"] > saved["seen"] and m["bot_id"] != bot["id"]]
+        # Its own replies are in the session already. What it wrote in a check-in is not.
+        unknown = [m for m in messages if m["bot_id"] != bot["id"] or prompts.unprompted(m)]
+        new = [m for m in unknown if m["created"] > saved["seen"]]
         try:
             session = await _run_cli(run, transcript(new, bot, group), saved["session_id"])
         except EngineError as e:
@@ -239,7 +242,7 @@ async def think(run: "Run") -> None:
             session = await _run_cli(run, transcript(messages, bot, group), None)
     else:
         session = await _run_cli(run, run.task or transcript(messages, bot, group), None)
-    if session and not run.parent:
+    if session and not (run.parent or run.task):
         db.execute(
             "INSERT OR REPLACE INTO cli_sessions VALUES (?, ?, ?, ?, ?)",
             bot["id"], conversation["id"], engine, session, seen,
