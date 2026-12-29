@@ -40,6 +40,8 @@ docker compose up -d
 
 Open <http://localhost:8000>, set a password, and add an API key or sign in to an engine under **Settings**.
 
+Using **Portainer**? Paste the [stack file](docs/INSTALL.md#or-use-portainer) under **Stacks → Add stack**.
+
 The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server) are for Intel and AMD processors. On a
 Mac with an Apple chip or another ARM machine, build it yourself:
 

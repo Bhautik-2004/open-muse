@@ -41,6 +41,67 @@ docker compose up -d
 It downloads about 1.1 GB, and then Claude Code on the first start. It is ready when `docker compose ps` shows both
 containers as `healthy`. Continue with [setting it up](#3-set-it-up).
 
+### Or use Portainer
+
+For a standalone Docker environment with an Intel or AMD processor. Docker Swarm is not supported.
+
+1. In Portainer, open your environment and go to **Stacks → Add stack**.
+2. Name it `open-muse`. The backup commands below rely on that name.
+3. Choose **Web editor** and paste this:
+
+```yaml
+services:
+  server:
+    image: bhautik2004/open-muse-server:${MUSE_VERSION:-latest}
+    ports:
+      # Only this machine by default. Put a TLS proxy in front before widening it; see "Use it from other devices".
+      - "${MUSE_BIND:-127.0.0.1}:${MUSE_PORT:-8000}:8000"
+    environment:
+      COMPUTER_URL: http://computer:7000
+      MUSE_CALLBACK_URL: http://server:8000
+      MUSE_PASSWORD: ${MUSE_PASSWORD:-}
+      MUSE_SECURE_COOKIES: ${MUSE_SECURE_COOKIES:-}
+    volumes:
+      - data:/data
+      - bridge:/bridge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  computer:
+    image: bhautik2004/open-muse-computer:${MUSE_VERSION:-latest}
+    init: false
+    depends_on:
+      - server
+    volumes:
+      - workspace:/workspace
+      - agent-home:/home/agent
+      - engine-home:/home/engine
+      - bridge:/bridge:ro
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 2048
+    mem_limit: ${COMPUTER_MEMORY:-4g}
+    restart: unless-stopped
+
+volumes:
+  data: # database, encrypted keys, images
+  bridge: # the secret the two containers share
+  workspace: # the bots' files
+  agent-home: # browser profile and the bots' home folder
+  engine-home: # Claude Code, Codex and OpenCode sign-ins
+```
+
+4. To change a default, add it under **Environment variables**, for example `MUSE_PORT` with the value `8080`.
+   [See all options](#options).
+5. Click **Deploy the stack**. It is ready when both containers show as `healthy`.
+
+If Portainer runs on another machine, <http://localhost:8000> opens nothing on yours, because Open Muse listens only on
+the machine it runs on. Forward the port over SSH or put an HTTPS proxy in front:
+[Use it from other devices](#use-it-from-other-devices). On a home network you trust, you can instead set `MUSE_BIND` to
+the server's local address, such as `192.168.1.10`, together with a long `MUSE_PASSWORD`. That connection is not
+encrypted, and signing in to connectors does not work over it.
+
 ### Or build it yourself
 
 With [Git](https://git-scm.com/downloads):
@@ -127,6 +188,7 @@ and keep port 11434 closed to other machines in your firewall.
 ## Options
 
 To change a default, put it in a file named `.env` next to `docker-compose.yml`, for example `MUSE_PORT=8080`, and run `docker compose up -d`.
+In Portainer, add it under the stack's **Environment variables** and update the stack.
 
 | Setting               | Default     |                                                         |
 | --------------------- | ----------- | ------------------------------------------------------- |
@@ -169,6 +231,8 @@ Signing in to connectors only works at `http://localhost` or over HTTPS.
 docker compose pull
 docker compose up -d
 ```
+
+**With Portainer:** open the stack, go to **Editor**, click **Update the stack**, and turn on the option to re-pull the images.
 
 **Built yourself:** replace `v0.1.0` with the version you want.
 
