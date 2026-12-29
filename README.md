@@ -79,9 +79,11 @@ updates, backups and common problems.
   and code.
 - **Notifications.** In the browser, or pushed to a URL such as an [ntfy](https://ntfy.sh) topic.
 
-| Bots ask before they act                                     | Connect your tools with a sign-in                              |
-| ------------------------------------------------------------ | -------------------------------------------------------------- |
-| ![A bot asking to delete a folder](docs/images/approval.png) | ![The list of services to connect](docs/images/connectors.png) |
+| Goals, reactions and next steps                                                        | Ideas from your bots                                                   |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![A bot celebrates a win, updates a goal and offers a next step](docs/images/goal.png) | ![The home page, with two suggestions from bots](docs/images/home.png) |
+| **Bots ask before they act**                                                           | **Connect your tools with a sign-in**                                  |
+| ![A bot asking to delete a folder](docs/images/approval.png)                           | ![The list of services to connect](docs/images/connectors.png)         |
 
 ## How it works
 
