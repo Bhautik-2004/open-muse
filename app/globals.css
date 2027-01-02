@@ -9,6 +9,7 @@
   --font-sans: var(--font-sans);
   --shadow-float: var(--shadow-float);
   --color-attention: var(--attention);
+  --color-good: var(--good);
   --color-primary-top: var(--primary-top);
   --color-primary-bottom: var(--primary-bottom);
   --color-sidebar-border: var(--sidebar-border);
@@ -69,6 +70,7 @@
   --bot-rose-side: oklch(0.62 0.13 355);
   --bot-ink: oklch(0.17 0.01 260);
   --attention: #b5390a;
+  --good: #0b7a3b;
   /* The page is the canvas; the sidebar and the main area are panels on it, and cards sit on those. */
   --background: #ffffff;
   --foreground: #0a0a0a;
@@ -108,6 +110,7 @@
 
 .dark {
   --attention: #fb923c;
+  --good: #4cc38a;
   --background: #121212;
   --foreground: #fafafa;
   --card: #232323;

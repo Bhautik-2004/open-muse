@@ -68,6 +68,10 @@ async def read_page(url: str, sites: list[str] | None = None) -> dict:
     return (await _request("POST", "/web/read", json={"url": url, "sites": sites}, timeout=50)).json()
 
 
+async def fetch_picture(url: str, sites: list[str] | None = None) -> bytes:
+    return (await _request("POST", "/web/picture", json={"url": url, "sites": sites}, timeout=50)).content
+
+
 async def start_recording(bot_id: str) -> None:
     await _request("POST", "/record/start", json={"bot": bot_id})
 

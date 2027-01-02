@@ -6,6 +6,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 - **Charts in the chat:** bots give the numbers and Open Muse draws a bar, line or pie chart, with values on hover and a
   table view. Smaller models no longer have to write chart code.
+- **Eleven more cards:** tables, email drafts, forms, key numbers, comparisons, edits to accept or undo, calendars,
+  checklists, pictures, sources and maps. What you do on a card reaches the bot.
+- **Send an email from its draft.** Change it on the card, then send it or save it to your Gmail drafts.
 - **A computer you can read and click:** fill the window with it, zoom in, and click the picture to take control.
 - Paste into the computer in one press, in any language. Type from a phone, and copy marked text back.
 - **Bring the browser back** or restart it from the computer's menu. Its window can no longer be minimized out of reach.

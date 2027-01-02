@@ -17,7 +17,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from . import config, connectors, db, oauth, runner, security, telegram, vault
 
-NAMES = re.compile(r"muse\.db|secret\.key|images/[0-9a-f]{32}\.(png|jpg)|oauth/[\w.-]+(/[\w.-]+)*")
+NAMES = re.compile(r"muse\.db|secret\.key|images/[0-9a-f]{32}\.(png|jpg|gif|webp)|oauth/[\w.-]+(/[\w.-]+)*")
 MOVED = ("muse.db", "muse.db-wal", "muse.db-shm", "secret.key", "images", "oauth")
 SIZE_LIMIT = 20 * 1024**3
 

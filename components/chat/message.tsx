@@ -17,6 +17,7 @@ import { memo, useContext, useState } from "react"
 import { BotFace } from "@/components/bot-face"
 import { GoalCard, IdeaCard } from "@/components/chat/cards"
 import { Chart } from "@/components/chat/chart"
+import { Card } from "@/components/chat/card"
 import { Helpers } from "@/components/chat/helpers"
 import { Markdown } from "@/components/chat/markdown"
 import { LiveStatus } from "@/components/chat/status"
@@ -36,6 +37,22 @@ type Block =
   | { kind: "helpers"; part: ToolPart }
   | { kind: "part"; part: Exclude<Part, ToolPart> }
 
+/** What these made is in the chat itself. */
+const CARD_TOOLS = new Set([
+  "show_chart",
+  "show_table",
+  "draft_email",
+  "ask_form",
+  "show_numbers",
+  "compare",
+  "propose_edit",
+  "show_calendar",
+  "show_checklist",
+  "show_images",
+  "show_sources",
+  "show_map",
+])
+
 /** Consecutive tool calls read as one stretch of work. An offer comes after the words that lead up to it. */
 function group(parts: Part[]): Block[] {
   const blocks: Block[] = []
@@ -45,7 +62,7 @@ function group(parts: Part[]): Block[] {
       // Shown as the plan, the goal, the suggestion and the reaction themselves.
       if (["update_plan", "save_goal", "suggest", "react"].includes(part.name))
         continue
-      if (part.name === "show_chart" && part.status === "done") continue
+      if (CARD_TOOLS.has(part.name) && part.status === "done") continue
       if (part.name === "delegate") {
         blocks.push({ kind: "helpers", part })
         continue
@@ -164,7 +181,7 @@ function BotMessage({
             <Helpers part={block.part} bot={bot} live={running} />
           </div>
         ) : (
-          <PartView key={i} part={block.part} />
+          <PartView key={i} part={block.part} message={message.id} />
         )
       )}
       {(message.status === "stopped" || message.status === "interrupted") && (
@@ -424,7 +441,13 @@ function EventMessage({ message }: { message: Message }) {
   )
 }
 
-function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
+function PartView({
+  part,
+  message,
+}: {
+  part: Exclude<Part, ToolPart>
+  message: string
+}) {
   switch (part.type) {
     case "text":
       return bubbles(part.text).map((text, i) => (
@@ -452,6 +475,8 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       return <FileCard path={part.path} name={part.name} image={part.image} />
     case "chart":
       return <Chart chart={part} />
+    case "card":
+      return <Card card={part} message={message} />
     case "plan":
       return (
         <ol className="w-full max-w-md space-y-2 rounded-3xl bg-card p-3 text-sm">

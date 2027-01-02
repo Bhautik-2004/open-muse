@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 
 SIZE_LIMIT = 5 * 1024 * 1024
+PICTURE_LIMIT = 8_000_000
 DROP = {"script", "style", "noscript", "svg", "template", "iframe", "select"}
 CHROME = {"nav", "footer"}  # the site's own furniture, rarely what was asked for
 BLOCK = {"p", "div", "section", "article", "main", "header", "ul", "ol", "table", "tr", "br", "dl", "dt", "dd", "pre",
@@ -153,6 +154,32 @@ def fetch(url: str) -> dict:
     return {"url": final, "title": title, "text": text}
 
 
+def picture(url: str) -> bytes:
+    check(url)
+    agent = {
+        "User-Agent": "Mozilla/5.0 (compatible; OpenMuse/1.0)",
+        "Accept": "image/png,image/jpeg,image/webp,image/gif",
+    }
+    try:
+        with urllib.request.build_opener(Redirects).open(
+            urllib.request.Request(url, headers=agent), timeout=20
+        ) as response:
+            data = response.read(PICTURE_LIMIT + 1)
+            kind = response.headers.get_content_type()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"the site answered {e.code} {e.reason}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        sys.exit(f"it could not be loaded: {getattr(e, 'reason', e)}")
+    if kind.startswith("text/"):
+        sys.exit("that is a page, not a picture. Give the link of the picture itself")
+    if len(data) > PICTURE_LIMIT:
+        sys.exit("it is larger than 8 MB")
+    return data
+
+
 if __name__ == "__main__":
     SITES = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None
+    if len(sys.argv) > 3:
+        sys.stdout.buffer.write(picture(sys.argv[1]))
+        sys.exit()
     sys.stdout.buffer.write(json.dumps(fetch(sys.argv[1])).encode())

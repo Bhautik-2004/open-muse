@@ -6,6 +6,7 @@ Google asks this before mail is sent, for example.
 import re
 import unicodedata
 from contextvars import ContextVar
+from urllib.parse import unquote
 
 from mcp import types
 
@@ -31,8 +32,17 @@ def consent(schema: dict) -> dict | None:
     return answers
 
 
+def _unwrap(match: re.Match) -> str:
+    return unquote(match[1])
+
+
 def readable(text: str) -> str:
-    """Services break up addresses with look-alike and invisible characters, so that they do not turn into links."""
+    """Services break up addresses with look-alike and invisible characters, so that they do not turn into links.
+
+    Google also sends links through its own redirect, which hides where they lead and differs each time.
+    """
+    text = re.sub(r"\\([^\w\s])", r"\1", text)
+    text = re.sub(r"https://www\.google\.com/url\?q=(\S+?)&source=gmail&ust=\d+&sa=E\b", _unwrap, text)
     shown = "".join(c for c in text.replace("＠", "@") if unicodedata.category(c) != "Cf" or c == "\u200d")
     return "\n".join(line.rstrip() for line in shown.split("\n")).strip()
 
@@ -85,6 +95,26 @@ class Confirmation:
             self.denied = row
             return types.ElicitResult(action="decline")
         return types.ElicitResult(action="accept", content=content)
+
+
+class Direct(Confirmation):
+    """For what the user does on a card. They are asked again only if the service shows something else."""
+
+    def __init__(self, connector: str, args: dict, confirmed: str = ""):
+        super().__init__(None, connector, "", args, True)
+        self.confirmed = confirmed  # what the service showed last time, if the user said yes to that
+        self.question = ""
+
+    async def answer(self, params: types.ElicitRequestParams) -> types.ElicitResult:
+        content = consent(getattr(params, "requested_schema", None) or {}) if params.mode == "form" else None
+        if content is None:
+            self.unanswerable = f"{self.connector} asked something that Open Muse cannot show: {params.message[:300]}"
+            return types.ElicitResult(action="cancel")
+        shown = readable(params.message)
+        if already_seen(params.message, self.args) or (self.confirmed and shown == self.confirmed):
+            return types.ElicitResult(action="accept", content=content)
+        self.question = shown or "This will be done as you."
+        return types.ElicitResult(action="cancel")
 
 
 current: ContextVar[Confirmation | None] = ContextVar("confirmation", default=None)

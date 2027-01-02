@@ -81,6 +81,9 @@ updates, backups and common problems.
 - **Group chats and helpers.** Two to six bots can work together with @mentions, and a bot can split work into up to
   five parallel tasks.
 - **Charts.** Ask for one and it is drawn in the chat: bars, lines or a pie, with a table of the numbers behind it.
+- **Cards.** Tables you can sort, search and download, forms, email drafts you send yourself, edits you accept or undo,
+  calendars with free times to pick, checklists, comparisons, key numbers, pictures, sources and maps. Bots send the
+  data and Open Muse draws it, so small models can use them too. Maps come from OpenStreetMap, once you allow it.
 - **File previews.** Open what a bot made beside the chat: web pages, Markdown, Mermaid diagrams, tables, PDFs, images
   and code.
 - **Notifications.** In the browser, or pushed to a URL such as an [ntfy](https://ntfy.sh) topic.

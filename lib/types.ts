@@ -71,6 +71,111 @@ export type ChartPart = {
   unit: string
 }
 
+type Card<Kind extends string, Data, State = object> = {
+  type: "card"
+  kind: Kind
+  id: string
+  title: string
+  /** What the user has done on it. */
+  state: State
+} & Data
+
+export type Cell = string | number
+export type Span = { start: string; end: string; all_day: boolean }
+export type Place = {
+  name: string
+  address: string
+  note: string
+  lat: number
+  lon: number
+  /** Only the area it is in was found. */
+  rough?: boolean
+}
+export type FormField = {
+  question: string
+  type:
+    "text" | "long_text" | "choice" | "choices" | "number" | "date" | "yes_no"
+  options: string[]
+  optional: boolean
+}
+
+export type CardOf<Kind extends CardPart["kind"]> = Extract<
+  CardPart,
+  { kind: Kind }
+>
+
+export type CardPart =
+  | Card<
+      "table",
+      {
+        columns: string[]
+        rows: Cell[][]
+        /** Rows count from 1, below the headings. No column means the whole row. */
+        marks: { row: number; column: string; why: string }[]
+        /** A long table stays in its file. */
+        path?: string
+        separator?: string
+        count?: number
+      }
+    >
+  | Card<
+      "email",
+      {
+        to: string[]
+        cc: string[]
+        subject: string
+        body: string
+        reply_to: string
+      },
+      {
+        status?: "sent" | "saved"
+        final?: { to: string[]; cc: string[]; subject: string; body: string }
+      }
+    >
+  | Card<"form", { fields: FormField[] }, { answers?: string[] }>
+  | Card<
+      "numbers",
+      {
+        items: {
+          label: string
+          value: Cell
+          change: string
+          less_is_better: boolean
+          trend: number[]
+        }[]
+      }
+    >
+  | Card<
+      "comparison",
+      {
+        options: string[]
+        rows: { label: string; values: string[] }[]
+        best: number | null
+        why: string
+      },
+      { picked?: number }
+    >
+  | Card<
+      "edit",
+      { before: string; after: string; path: string },
+      { status?: "accepted" | "undone" | "rejected" }
+    >
+  | Card<
+      "calendar",
+      { events: (Span & { title: string; where: string })[]; free: Span[] },
+      { picked?: number }
+    >
+  | Card<"checklist", { items: string[] }, { done: boolean[] }>
+  | Card<
+      "gallery",
+      { images: { image: string; caption: string; url: string }[] }
+    >
+  | Card<
+      "sources",
+      { sources: { title: string; url: string; summary: string }[] }
+    >
+  | Card<"map", { places: Place[] }>
+
 export type Part =
   | { type: "text"; text: string }
   | { type: "error"; text: string }
@@ -85,6 +190,9 @@ export type Part =
   | { type: "idea"; id: string; title: string; why: string }
   | { type: "goal"; id: string; title: string }
   | ChartPart
+  | CardPart
+  /** What you did on cards, for the bots to know. */
+  | { type: "cards"; text: string }
   | {
       type: "plan"
       steps: { step: string; status: "pending" | "active" | "done" }[]

@@ -68,13 +68,21 @@ def s(description: str, **extra) -> dict:
     return {"type": "string", "description": description, **extra}
 
 
-def specs(run: "Run") -> list[dict]:
+# What a model with little room can do without.
+ROOMY = {
+    "show_numbers", "compare", "propose_edit", "show_calendar", "show_checklist", "show_images", "show_sources",
+    "show_map",
+}  # fmt: skip
+
+
+def specs(run: "Run", short: bool = False) -> list[dict]:
     """Tool definitions for one run. Fixed at its start so provider caches and thinking stay valid."""
     own = [
         {"name": t.name, "description": t.description, "schema": t.schema}
         for t in TOOLS.values()
         if not (run.depth and t.solo_only)
         and not (run.checkin and t.name in NOT_IN_CHECKINS)
+        and not (short and t.name in ROOMY)
         # Small models call whatever is on offer, so do not offer what cannot work.
         and not (t.name == "use_skill" and not db.one("SELECT 1 FROM skills LIMIT 1"))
         and not (t.name == "fill_login" and not db.one("SELECT 1 FROM logins LIMIT 1"))
@@ -118,7 +126,7 @@ async def _call(run: "Run", name: str, args: dict) -> Result:
                     raise ToolError(asker.unanswerable)
                 return Result(text[:60_000], image, error)
         raise ToolError(f"There is no tool named {name!r}.")
-    except (ToolError, computer.ComputerError, connectors.ConnectorError) as e:
+    except (ToolError, charts.ChartError, computer.ComputerError, connectors.ConnectorError) as e:
         return Result(str(e), error=True, denied=isinstance(e, Denied))
     except asyncio.CancelledError:
         raise
@@ -733,3 +741,6 @@ async def delegate(run, tasks: list):
         raise ToolError("Give between 1 and 5 tasks.")
     reports = await run.subagents([str(t) for t in tasks])
     return "\n\n".join(f"## Task {i}\n{r if isinstance(r, str) else f'Failed: {r}'}" for i, r in enumerate(reports, 1))
+
+
+from . import card_tools  # noqa: E402, F401 -- registers its tools, and needs the ones above

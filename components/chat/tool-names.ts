@@ -7,7 +7,9 @@ import {
   GlobeIcon,
   HandIcon,
   KeyRoundIcon,
+  LayoutListIcon,
   type LucideIcon,
+  MailIcon,
   PlugIcon,
   TargetIcon,
   TerminalIcon,
@@ -49,6 +51,23 @@ export function describeTool(part: ToolPart): {
       return { icon: FileIcon, label: "Shared", target: text("path") }
     case "show_chart":
       return { icon: ChartColumnIcon, label: "Drew", target: text("title") }
+    case "draft_email":
+      return { icon: MailIcon, label: "Drafted", target: text("subject") }
+    case "show_table":
+    case "ask_form":
+    case "show_numbers":
+    case "compare":
+    case "propose_edit":
+    case "show_calendar":
+    case "show_checklist":
+    case "show_images":
+    case "show_sources":
+    case "show_map":
+      return {
+        icon: LayoutListIcon,
+        label: "Made a card",
+        target: text("title"),
+      }
     case "read_page":
       return { icon: GlobeIcon, label: "Read", target: text("url") }
     case "browser_open":

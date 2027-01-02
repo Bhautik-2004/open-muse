@@ -13,7 +13,7 @@ from contextvars import ContextVar
 
 import httpx
 
-from . import config, db, engines, events, prompts, providers, sentinel, spending, tools
+from . import card_actions, config, db, engines, events, prompts, providers, sentinel, spending, tools
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +24,9 @@ RECAP_KEEP = 30_000  # and how much of the newest part stays word for word
 CHECKIN_STEPS = 15
 MAX_HOPS = 12  # bot-to-bot handoffs per user message in a group
 TOO_LONG = re.compile(r"context.{0,20}(length|window|limit)|too long|too large|maximum.{0,30}tokens|exceed", re.I)
+
+# Models that said a request was too long. They get fewer tools from then on.
+_small: set[tuple[str, str]] = set()
 
 # The tool part being worked on, so parallel calls each know which card is waiting.
 _current: ContextVar[dict | None] = ContextVar("current_part", default=None)
@@ -451,8 +454,9 @@ class Run:
             history = prompts.build_history(rows, self.bot, group)
             if recap := self.conversation.get("recap"):
                 history[0]["text"] = f"[Recap of the chat before this]\n{recap}\n\n{history[0]['text']}"
-        system = prompts.system_prompt(self.bot, self.conversation, self.home, self.depth)
-        specs = tools.specs(self)
+        model = (provider["id"], self.bot["model"])
+        system = prompts.system_prompt(self.bot, self.conversation, self.home, self.depth, model in _small)
+        specs = tools.specs(self, model in _small)
         budget = START_BUDGET
         limit = CHECKIN_STEPS if self.checkin else config.MAX_STEPS
         for _ in range(limit):
@@ -468,6 +472,10 @@ class Run:
                 except Exception as e:
                     if len(self.parts) != before or not TOO_LONG.search(str(e)) or budget // 2 < MIN_BUDGET:
                         raise
+                    if model not in _small:
+                        _small.add(model)
+                        system = prompts.system_prompt(self.bot, self.conversation, self.home, self.depth, True)
+                        specs = tools.specs(self, True)
                     budget //= 2
                     history = prompts.fit(history, budget, self.task or self.question)
             self.spend(turn.usage)
@@ -574,8 +582,14 @@ class Worker:
                 await task
 
 
+def working_on(message_id: str) -> Run | None:
+    """The run that is still writing this message."""
+    found = (r for r in runs_by_token.values() if r.message_id == message_id and not r.parent and not r.checkin)
+    return next(found, None)
+
+
 def with_activity(message: dict) -> dict:
-    run = next((r for r in runs_by_token.values() if r.message_id == message["id"] and not r.parent), None)
+    run = working_on(message["id"])
     return run.live(message) if run else message
 
 
@@ -622,9 +636,11 @@ def drop_checkin(conversation_id: str) -> None:
 def post(conversation_id: str, parts: list[dict], role: str = "user", targets: list[str] | None = None) -> dict:
     drop_checkin(conversation_id)  # it was about to speak for a moment that has passed
     conversation = db.get("conversations", conversation_id)
+    if role == "user" and (news := card_actions.news(conversation_id)):
+        parts = [*parts, {"type": "cards", "text": news}]
     message = db.insert("messages", conversation_id=conversation_id, role=role, parts=parts, status="done")
     # Data from outside names nobody: an @mention in it must not pick who answers.
-    text = prompts.plain_text({"parts": [p for p in parts if p["type"] != "data"]})
+    text = prompts.plain_text({"parts": [p for p in parts if p["type"] not in ("data", "cards")]})
     title = conversation["title"]
     if title == "New chat" and text:
         title = text.split("\n")[0][:60]

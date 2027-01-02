@@ -19,6 +19,8 @@ from starlette.background import BackgroundTask
 
 from . import (
     backup,
+    card_actions,
+    cards,
     computer,
     config,
     connectors,
@@ -589,6 +591,28 @@ async def stop(id: str):
     await runner.stop(id)
 
 
+class CardIn(BaseModel):
+    action: Literal["tick", "answer", "pick", "accept", "undo", "reject", "send", "save"]
+    index: int = 0
+    done: bool = False
+    answers: list[str | list[str]] = Field([], max_length=20)
+    to: str = Field("", max_length=5000)
+    cc: str = Field("", max_length=5000)
+    subject: str = Field("", max_length=1000)
+    body: str = Field("", max_length=100_000)
+    confirmed: str = Field("", max_length=200_000)
+
+
+@router.post("/messages/{message_id}/cards/{card_id}")
+async def use_card(message_id: str, card_id: str, body: CardIn):
+    try:
+        return await card_actions.act(message_id, card_id, body.model_dump())
+    except LookupError:
+        raise HTTPException(404, "This card is no longer there") from None
+    except (cards.CardError, computer.ComputerError, connectors.ConnectorError) as e:
+        raise HTTPException(422, str(e)) from None
+
+
 class DecisionIn(BaseModel):
     approved: bool
     always: bool = False
@@ -1048,6 +1072,6 @@ async def delete_file(path: str):
 @router.get("/images/{name}")
 async def image(name: str):
     path = config.IMAGE_DIR / name
-    if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg)", name) or not path.exists():
+    if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|gif|webp)", name) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000, immutable"})

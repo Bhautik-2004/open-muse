@@ -232,5 +232,9 @@ async def call(
     return await live.call(tool, args, asker)
 
 
+def ready() -> list[Connection]:
+    return [live for live in _live.values() if live.status == "connected"]
+
+
 def name_of(connector_id: str) -> str:
     return _live[connector_id].name if connector_id in _live else "connector"

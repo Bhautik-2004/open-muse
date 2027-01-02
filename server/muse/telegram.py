@@ -17,7 +17,7 @@ import time
 
 import httpx
 
-from . import charts, computer, db, events, prompts, runner, security
+from . import cards, charts, computer, db, events, prompts, runner, security
 
 log = logging.getLogger(__name__)
 API = os.environ.get("MUSE_TELEGRAM_URL", "https://api.telegram.org").rstrip("/")
@@ -410,6 +410,15 @@ def _title(conversation: dict) -> str:
     return "" if conversation["main"] else f" · {conversation['title']}"
 
 
+# What takes more than reading.
+HERE = {
+    "email": "\n\nOpen Open Muse to send it.",
+    "form": "\n\nAnswer here or in Open Muse.",
+    "edit": "\n\nOpen Open Muse to accept it.",
+    "gallery": "\n\nSee them in Open Muse.",
+}
+
+
 async def _reply(message: dict) -> None:
     conversation = db.get("conversations", message["conversation_id"])
     bot = db.get("bots", message["bot_id"])
@@ -419,6 +428,7 @@ async def _reply(message: dict) -> None:
     said = [p["text"] for p in message["parts"][after + 1 :] if p["type"] in ("text", "error")]
     said += [f"💡 {p['title']}\n{p['why']}" for p in message["parts"] if p["type"] == "idea"]
     said += [f"📊 {charts.as_text(p)}" for p in message["parts"] if p["type"] == "chart"]
+    said += [f"{cards.as_text(p)}{HERE.get(p['kind'], '')}" for p in message["parts"] if p["type"] == "card"]
     text = "\n\n".join(filter(None, map(str.strip, said)))
     if text:
         await send(f"**{bot['name']}**{_title(conversation)}\n\n{text}", conversation["id"])

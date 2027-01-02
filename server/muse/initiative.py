@@ -107,7 +107,7 @@ async def _check_in(bot: dict, chat: dict) -> None:
     finally:
         runner.runs_by_token.pop(run.token, None)
     # Keep what the user gets, not the looking around that led to it.
-    shown = [p for p in run.parts if p["type"] in ("idea", "goal", "file", "chart")]
+    shown = [p for p in run.parts if p["type"] in ("idea", "goal", "file", "chart", "card")]
     text = run.final_text()
     text = "" if prompts.is_silent(text) else re.sub(rf"\s*{prompts.SILENT}\s*$", "", text)
     if not text and not any(p["type"] != "goal" for p in shown):

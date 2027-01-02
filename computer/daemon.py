@@ -222,12 +222,10 @@ async def fs(op: str, path: str, *args: str, stdin: bytes | None = None) -> byte
     return out
 
 
-@app.post("/web/read")
-async def web_read(request: Request):
-    body = await request.json()
-    url = str(body["url"])
+async def web(body: dict, *more: str) -> bytes:
+    argv = [host.PYTHON, "-I", str(HERE / "web.py"), str(body["url"]), json.dumps(body.get("sites")), *more]
     proc = await host.start(
-        "agent", [host.PYTHON, "-I", str(HERE / "web.py"), url, json.dumps(body.get("sites"))], cwd=host.WORKSPACE,
+        "agent", argv, cwd=host.WORKSPACE,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )  # fmt: skip
     try:
@@ -237,7 +235,17 @@ async def web_read(request: Request):
         raise HTTPException(422, "The site took too long to answer.") from None
     if proc.returncode:
         raise HTTPException(422, err.decode(errors="replace").strip()[-500:])
-    return json.loads(out)
+    return out
+
+
+@app.post("/web/read")
+async def web_read(request: Request):
+    return json.loads(await web(await request.json()))
+
+
+@app.post("/web/picture")
+async def web_picture(request: Request):
+    return Response(await web(await request.json(), "picture"), media_type="application/octet-stream")
 
 
 @app.get("/fs/list")
