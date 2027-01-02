@@ -5,23 +5,17 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-display);
+  --font-heading: var(--font-sans);
   --font-sans: var(--font-sans);
+  --shadow-float: var(--shadow-float);
   --color-attention: var(--attention);
-  --color-attention-soft: var(--attention-soft);
-  --color-sidebar-ring: var(--sidebar-ring);
+  --color-primary-top: var(--primary-top);
+  --color-primary-bottom: var(--primary-bottom);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -43,10 +37,10 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 2.4);
 }
 
 :root {
@@ -60,70 +54,70 @@
     0.99 66%,
     1
   );
-  --bot-teal: oklch(0.76 0.11 185);
-  --bot-coral: oklch(0.74 0.15 32);
-  --bot-amber: oklch(0.82 0.14 82);
-  --bot-moss: oklch(0.75 0.13 135);
-  --bot-sky: oklch(0.75 0.11 238);
-  --bot-rose: oklch(0.77 0.12 355);
-  --bot-ink: oklch(0.2 0.02 260);
-  --attention: oklch(0.64 0.18 50);
-  --attention-soft: oklch(1 0 0);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
+  --bot-teal: oklch(0.84 0.075 195);
+  --bot-coral: oklch(0.78 0.115 42);
+  --bot-amber: oklch(0.86 0.12 90);
+  --bot-moss: oklch(0.82 0.11 142);
+  --bot-sky: oklch(0.78 0.095 255);
+  --bot-rose: oklch(0.82 0.09 355);
+  /* The edge of each character, as if it were cut from something thick. */
+  --bot-teal-side: oklch(0.64 0.095 205);
+  --bot-coral-side: oklch(0.59 0.135 38);
+  --bot-amber-side: oklch(0.69 0.13 78);
+  --bot-moss-side: oklch(0.63 0.13 145);
+  --bot-sky-side: oklch(0.58 0.125 260);
+  --bot-rose-side: oklch(0.62 0.13 355);
+  --bot-ink: oklch(0.17 0.01 260);
+  --attention: #b5390a;
+  /* The page is the canvas; the sidebar and the main area are panels on it, and cards sit on those. */
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --primary: #1c67fe;
+  --primary-top: #2472ff;
+  --primary-bottom: #155dfc;
+  --primary-foreground: #ffffff;
+  --secondary: #ebebeb;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted: #ebebeb;
+  --muted-foreground: #666666;
+  --accent: #f2f2f2;
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.55 0.22 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --floor: oklch(0.955 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.985 0 0);
+  --destructive: #c81e1e;
+  --border: #e6e6e6;
+  --input: #ebebeb;
+  --ring: #1c67fe;
+  --radius: 0.625rem;
+  --sidebar: #f7f7f7;
   --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.94 0 0);
+  --sidebar-accent: #ebebeb;
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar-border: #ffffff;
+  --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.02), 0 2px 12px rgb(0 0 0 / 0.05);
 }
 
 .dark {
-  --attention: oklch(0.77 0.15 62);
-  --attention-soft: oklch(0.205 0 0);
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --popover: oklch(0.205 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --destructive: oklch(0.72 0.18 22);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --floor: oklch(0.205 0 0);
-  --sidebar: oklch(0.115 0 0);
-  --sidebar-accent: oklch(0.25 0 0);
+  --attention: #fb923c;
+  --background: #121212;
+  --foreground: #fafafa;
+  --card: #232323;
+  --popover: #1f1f1f;
+  --secondary: #303030;
+  --muted: #2b2b2b;
+  --muted-foreground: #a3a3a3;
+  --accent: #2e2e2e;
+  --destructive: #f87171;
+  --border: rgb(255 255 255 / 0.1);
+  --input: #2b2b2b;
+  --ring: #5b93ff;
+  --sidebar: #171717;
+  --sidebar-accent: #262626;
+  --sidebar-border: #27272a;
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.04),
+    0 2px 12px rgb(0 0 0 / 0.3);
 }
 
 @layer base {
@@ -138,11 +132,6 @@
   }
   html {
     @apply font-sans;
-  }
-  h1,
-  h2,
-  h3 {
-    font-family: var(--font-display);
   }
   ::selection {
     background: var(--primary);
@@ -161,6 +150,9 @@
   & h4 {
     font-weight: 600;
     margin-top: 1.1em;
+  }
+  & > :first-child {
+    margin-top: 0;
   }
   & h1 {
     font-size: 1.15em;
@@ -185,7 +177,7 @@
   & a {
     text-decoration: underline;
     text-underline-offset: 3px;
-    text-decoration-color: var(--ring);
+    text-decoration-color: var(--muted-foreground);
   }
   & a:hover {
     text-decoration-color: currentColor;
@@ -193,12 +185,13 @@
   & code {
     font-family: var(--font-mono);
     font-size: 0.88em;
-    background: var(--muted);
+    /* Mixed, not a token: code has to show on bubbles, cards and the canvas alike. */
+    background: color-mix(in oklch, var(--foreground) 7%, transparent);
     border-radius: 5px;
     padding: 0.1em 0.35em;
   }
   & pre {
-    background: var(--muted);
+    background: color-mix(in oklch, var(--foreground) 6%, transparent);
     border-radius: 12px;
     padding: 0.8em 1em;
     overflow-x: auto;
@@ -208,7 +201,8 @@
     padding: 0;
   }
   & blockquote {
-    border-left: 2px solid var(--border);
+    border-left: 2px solid
+      color-mix(in oklch, var(--foreground) 18%, transparent);
     padding-left: 0.9em;
     color: var(--muted-foreground);
   }
@@ -220,13 +214,36 @@
   }
   & th,
   & td {
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid
+      color-mix(in oklch, var(--foreground) 12%, transparent);
     padding: 0.4em 0.9em 0.4em 0;
     text-align: left;
     vertical-align: top;
   }
   & hr {
     border-color: var(--border);
+  }
+}
+
+/* A light that passes over the words while a bot works. */
+@utility text-working {
+  color: var(--muted-foreground);
+  @media (prefers-reduced-motion: no-preference) {
+    background: linear-gradient(
+        100deg,
+        var(--muted-foreground) 40%,
+        var(--foreground) 50%,
+        var(--muted-foreground) 60%
+      )
+      100% 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: working 2s linear infinite;
+  }
+}
+@keyframes working {
+  to {
+    background-position: -50% 0;
   }
 }
 
@@ -269,9 +286,6 @@
   .bot-host:is(:hover, :focus-visible) .bot-face[data-mood="idle"] .bot-body {
     animation: bot-greet 0.6s;
   }
-  .bot-wave {
-    animation: bot-wave 1.6s ease-in-out infinite;
-  }
   .message-in {
     animation: message-in 0.4s cubic-bezier(0.23, 1, 0.32, 1) both;
   }
@@ -281,7 +295,7 @@
   }
   .bubble-in {
     animation: bubble-in 0.45s var(--spring) both;
-    transform-origin: 48px 100%;
+    transform-origin: 50% 100%;
   }
   .reaction-in {
     animation: reaction-in 0.5s var(--spring) both;
@@ -366,20 +380,6 @@
   }
   80% {
     transform: scale(1.05, 0.95);
-  }
-}
-@keyframes bot-wave {
-  0%,
-  60%,
-  100% {
-    transform: translate(13px, -20px) rotate(-50deg);
-  }
-  15%,
-  45% {
-    transform: translate(16px, -23px) rotate(-15deg);
-  }
-  30% {
-    transform: translate(10px, -25px) rotate(-80deg);
   }
 }
 @keyframes message-in {

@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## [Unreleased]
+
+- **A new look:** the sidebar, the chat and a bot's profile are panels on one canvas, in light and dark.
+- **Profile beside the chat:** change a bot's face, name, job, permission and check-ins in place.
+- Set a bot's permission from the message box, search bots and chats, and copy a reply.
+- What a bot is doing now shows in the conversation, where its answer will be.
+- Fixed: a request for approval could fail to appear when it arrived while the page was refreshing.
+
 ## [0.2.0] - 2026-12-29
 
 Bots feel more like teammates.

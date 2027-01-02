@@ -5,7 +5,6 @@ import {
   FolderIcon,
   MonitorIcon,
   MoreHorizontalIcon,
-  UserRoundIcon,
 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
@@ -19,6 +18,7 @@ import { Panel, type PanelTab } from "@/components/panel/panel"
 import { DeleteChat } from "@/components/delete-chat"
 import { startChat } from "@/components/sidebar"
 import { Button } from "@/components/ui/button"
+import { Surface } from "@/components/view-header"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +32,6 @@ import {
 } from "@/components/ui/tooltip"
 import { api, attempt } from "@/lib/api"
 import { OpenFile } from "@/lib/files"
-import { AUTONOMY } from "@/lib/format"
 import { useMood, useStore } from "@/lib/store"
 import type { Bot } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -40,8 +39,10 @@ import { cn } from "@/lib/utils"
 const TABS = [
   { tab: "computer", label: "Computer", icon: MonitorIcon },
   { tab: "files", label: "Files", icon: FolderIcon },
-  { tab: "about", label: "Memory and rules", icon: UserRoundIcon },
 ] as const
+
+/** On a wide screen the profile stays beside every chat until it is closed. */
+const wide = () => window.matchMedia("(min-width: 80rem)").matches
 
 export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
   const conversation = useStore((s) => s.conversations.find((c) => c.id === id))
@@ -51,7 +52,11 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
   const allApprovals = useStore((s) => s.approvals)
   const running = useStore((s) => s.running.includes(id))
   const held = useStore((s) => s.control)
-  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [panel, setPanel] = useState<PanelTab | null>(() =>
+    wide() && localStorage.getItem("profile") !== "closed" ? "about" : null
+  )
+  /** Opened by the user just now, not already there when the chat was. */
+  const [moved, setMoved] = useState(false)
   const [file, setFile] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -64,6 +69,15 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
   useEffect(() => {
     void loadMessages(id)
   }, [id, loadMessages])
+
+  // Narrower, the profile would cover the chat, which nobody asked for by resizing.
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 80rem)")
+    const change = () =>
+      !query.matches && setPanel((p) => (p === "about" ? null : p))
+    query.addEventListener("change", change)
+    return () => query.removeEventListener("change", change)
+  }, [])
 
   const approvals = allApprovals.filter((a) => a.conversation_id === id)
 
@@ -88,9 +102,11 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
 
   if (!conversation)
     return (
-      <div className="flex h-14 items-center gap-2 px-3 text-sm text-muted-foreground">
-        {menu} This chat no longer exists.
-      </div>
+      <Surface>
+        <p className="flex h-14 items-center gap-2 px-3 text-sm text-muted-foreground">
+          {menu} This chat no longer exists.
+        </p>
+      </Surface>
     )
 
   const bots = conversation.bot_ids
@@ -113,41 +129,39 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
   function show(tab: PanelTab | null) {
     setPanel(tab)
     setFile(null)
+    setMoved(true)
+    if (wide() && (tab === "about" || (!tab && panel === "about")))
+      localStorage.setItem("profile", tab ? "open" : "closed")
   }
 
   return (
     <OpenFile value={setFile}>
       {/* On small screens the panel covers the chat, which keeps its scroll position underneath. */}
-      <div className="relative flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col",
-            (panel || file) && "max-lg:invisible"
-          )}
+      <div className="relative flex min-h-0 flex-1 gap-4">
+        <Surface
+          className={cn("@container", (panel || file) && "max-xl:invisible")}
         >
-          <header className="flex h-16 shrink-0 items-center gap-2 px-3 md:px-4">
+          <header className="flex h-14 shrink-0 items-center gap-1 px-3">
             {menu}
-            <div className="flex -space-x-2">
-              {bots.map((b) => (
-                <HeaderFace key={b.id} bot={b} conversation={id} />
-              ))}
-            </div>
-            <div className="ml-1 min-w-0 flex-1">
-              <h1 className="truncate text-lg leading-tight font-semibold">
-                {group ? conversation.title : lead?.name}
+            <button
+              type="button"
+              onClick={() => show(!file && panel === "about" ? null : "about")}
+              aria-expanded={!file && panel === "about"}
+              className="flex h-8 min-w-0 items-center gap-2 rounded-full bg-card/70 pr-3 pl-2 text-[13px] font-medium text-muted-foreground shadow-float transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex shrink-0 -space-x-1.5">
+                {bots.slice(0, 3).map((b) => (
+                  <HeaderFace key={b.id} bot={b} conversation={id} />
+                ))}
+              </span>
+              <h1 className="min-w-0 truncate">
+                {group || !conversation.main
+                  ? conversation.title
+                  : (lead?.name ?? conversation.title)}
               </h1>
-              <p className="truncate text-xs text-muted-foreground">
-                {group
-                  ? bots.map((b) => b.name).join(", ")
-                  : [
-                      !conversation.main && `Side chat: ${conversation.title}`,
-                      lead?.role,
-                      lead && AUTONOMY[lead.autonomy].label,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-              </p>
-            </div>
+              <span className="sr-only">: profile, memory and rules</span>
+            </button>
+            <span className="flex-1" />
             {TABS.map(({ tab, label, icon: Icon }) => (
               <Tooltip key={tab}>
                 <TooltipTrigger
@@ -157,14 +171,14 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                       size="icon"
                       aria-label={label}
                       aria-pressed={!file && panel === tab}
-                      className={cn(!file && panel === tab && "bg-muted")}
+                      className="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
                       onClick={() => show(!file && panel === tab ? null : tab)}
                     />
                   }
                 >
                   <Icon />
                 </TooltipTrigger>
-                <TooltipContent>{label}</TooltipContent>
+                <TooltipContent side="bottom">{label}</TooltipContent>
               </Tooltip>
             ))}
             <DropdownMenu>
@@ -203,7 +217,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
 
           <div
             ref={scroller}
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_12px)]"
             onScroll={(e) => {
               const el = e.currentTarget
               const far = el.scrollHeight - el.scrollTop - el.clientHeight >= 80
@@ -214,7 +228,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
               setAway(far)
             }}
           >
-            <div className="mx-auto max-w-3xl px-4 py-6">
+            <div className="mx-auto max-w-196 px-3 pt-4 pb-6">
               {earlier && (
                 <div className="mb-6 text-center">
                   <Button
@@ -228,13 +242,25 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                 </div>
               )}
               {messages?.length === 0 && lead && (
-                <div className="pt-[14vh]">
-                  <h2 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+                <div className="flex flex-col items-center pt-[16vh] text-center">
+                  <span className="mb-5 flex -space-x-4">
+                    {bots.slice(0, 3).map((b) => (
+                      <BotFace
+                        key={b.id}
+                        seed={b.slug}
+                        color={b.color}
+                        shape={b.shape}
+                        gaze
+                        className="size-20"
+                      />
+                    ))}
+                  </span>
+                  <h2 className="text-xl font-semibold tracking-tight text-balance">
                     {group
                       ? `What should ${conversation.title} work on?`
                       : `What can ${lead.name} do for you?`}
                   </h2>
-                  <p className="mt-3 max-w-lg text-muted-foreground">
+                  <p className="mt-1.5 max-w-sm text-sm text-balance text-muted-foreground">
                     {group
                       ? `${lead.name} answers unless you @mention someone else. Bots can hand work to each other.`
                       : `For something separate from your main chat. ${lead.name} still knows what it remembers about you.`}
@@ -246,7 +272,10 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                   key={m.id}
                   message={m}
                   bot={allBots.find((b) => b.id === m.bot_id)}
-                  group={group}
+                  last={
+                    messages[i + 1]?.role !== "bot" ||
+                    messages[i + 1].bot_id !== m.bot_id
+                  }
                   after={messages[i - 1]}
                 />
               ))}
@@ -261,7 +290,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
               inert={!away}
               onClick={toLatest}
               className={cn(
-                "absolute bottom-3 left-1/2 -translate-x-1/2 bg-popover shadow-md transition-[opacity,translate,scale] duration-200 hover:bg-muted dark:bg-popover dark:hover:bg-muted",
+                "absolute bottom-3 left-1/2 -translate-x-1/2 shadow-float transition-[opacity,translate,scale] duration-200",
                 !away && "translate-y-2 scale-90 opacity-0"
               )}
             >
@@ -269,10 +298,9 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
             </Button>
           </div>
 
-          <div className="mx-auto w-full max-w-3xl shrink-0 space-y-2 px-3 pb-3 md:px-4 md:pb-4">
+          <div className="mx-auto w-full max-w-196 shrink-0 space-y-2 px-1 pb-1 @min-[52rem]:pb-3">
             <Approvals
               approvals={approvals}
-              bots={bots}
               message={messages?.findLast((m) => m.status === "running")}
               onTakeover={() => show("computer")}
             />
@@ -294,15 +322,9 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                   </Button>
                 </p>
               )}
-            <Composer
-              id={id}
-              bots={bots}
-              running={running}
-              group={group}
-              message={messages?.findLast((m) => m.status === "running")}
-            />
+            <Composer id={id} bots={bots} running={running} group={group} />
           </div>
-        </div>
+        </Surface>
         {file ? (
           <FileView
             key={file}
@@ -315,8 +337,9 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
           panel && (
             <Panel
               tab={panel}
-              onTab={setPanel}
-              onClose={() => setPanel(null)}
+              moved={moved}
+              onTab={show}
+              onClose={() => show(null)}
               bots={bots}
               approvals={approvals}
               onEdit={() => setEditing(true)}
@@ -341,6 +364,13 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
 function HeaderFace({ bot, conversation }: { bot: Bot; conversation: string }) {
   const mood = useMood(bot.id, conversation)
   return (
-    <BotFace seed={bot.slug} color={bot.color} shape={bot.shape} mood={mood} />
+    <BotFace
+      seed={bot.slug}
+      color={bot.color}
+      shape={bot.shape}
+      mood={mood}
+      className="size-5"
+      style={{ viewTransitionName: `bot-${bot.id}` } as React.CSSProperties}
+    />
   )
 }

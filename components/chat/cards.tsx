@@ -39,7 +39,7 @@ export function IdeaCard(props: {
   return (
     <div
       className={cn(
-        "flex h-full w-full max-w-md flex-col rounded-3xl border bg-card p-4 text-sm transition-opacity",
+        "flex h-full w-full max-w-md flex-col rounded-3xl bg-card p-3 text-sm transition-opacity",
         status === "dismissed" && "opacity-60"
       )}
     >
@@ -80,7 +80,7 @@ export function GoalCard({ id, title }: { id: string; title: string }) {
   return (
     <a
       href="#/goals"
-      className="block w-full max-w-md rounded-3xl border bg-card p-4 text-sm outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
+      className="block w-full max-w-md rounded-3xl bg-card p-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30"
     >
       <span className="flex gap-2.5 font-medium">
         <TargetIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -117,7 +117,7 @@ export function Progress({ goal }: { goal: Goal }) {
           className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
         >
           <span
-            className="block h-full rounded-full bg-foreground transition-[width] duration-500"
+            className="block h-full rounded-full bg-primary transition-[width] duration-500"
             style={{ width: `${(100 * done) / goal.steps.length}%` }}
           />
         </span>
@@ -146,7 +146,7 @@ export function Steps({ goal }: { goal: Goal }) {
             aria-hidden
             className={cn(
               "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
-              s.done && "border-transparent bg-foreground text-background"
+              s.done && "border-transparent bg-primary text-primary-foreground"
             )}
           >
             {s.done && <CheckIcon className="size-3" />}

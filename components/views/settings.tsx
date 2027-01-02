@@ -23,19 +23,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Field, ViewBody, ViewHeader } from "@/components/view-header"
+import { Field, LIST, ViewBody, ViewHeader } from "@/components/view-header"
 import { useFetch } from "@/hooks/use-fetch"
 import { api, attempt } from "@/lib/api"
 import { ENGINE_NAMES } from "@/lib/format"
 import { useStore } from "@/lib/store"
 import type { Provider } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 export function SettingsView({ menu }: { menu: React.ReactNode }) {
   return (
     <>
       <ViewHeader title="Settings" menu={menu} />
       <ViewBody>
-        <div className="space-y-12">
+        <div className="space-y-8">
           <Providers />
           <Engines />
           <Sentinel />
@@ -53,8 +54,8 @@ function Section(props: {
 }) {
   return (
     <section>
-      <h2 className="font-medium">{props.title}</h2>
-      <p className="mt-0.5 mb-4 max-w-xl text-sm text-muted-foreground">
+      <h2 className="text-sm font-semibold">{props.title}</h2>
+      <p className="mt-0.5 mb-3 max-w-xl text-sm text-muted-foreground">
         {props.text}
       </p>
       {props.children}
@@ -102,7 +103,7 @@ function Providers() {
       title="API keys"
       text="Bots can think with any of these. Keys are encrypted and never reach the bots’ computer, unless a bot uses Claude Code, Codex or OpenCode with them."
     >
-      <ul className="mb-4 divide-y">
+      <ul className={cn(LIST, "mb-3")}>
         {providers.map((p) => (
           <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
             <span className="min-w-0 flex-1 truncate">
@@ -129,7 +130,7 @@ function Providers() {
       </ul>
       <form
         onSubmit={add}
-        className="grid gap-3 rounded-3xl border p-4 sm:grid-cols-2"
+        className="grid gap-4 rounded-2xl bg-card p-4 sm:grid-cols-2"
       >
         <Field label="Provider">
           <Select
@@ -237,7 +238,7 @@ function Engines() {
       {data && !data.online && (
         <p className="text-sm text-destructive">{data.error}</p>
       )}
-      <ul className="divide-y">
+      <ul className={LIST}>
         {Object.entries(ENGINE_NAMES).map(([engine, name]) => {
           const status = data?.engines[engine]
           const signedIn = status === "signed_in"
@@ -316,7 +317,7 @@ function Sentinel() {
       text="For bots set to “Auto review”, this model judges risky actions before they happen. A small, fast one is fine. Bots that think with an engine need one chosen here, or they ask you instead."
     >
       <form
-        className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
+        className="grid items-end gap-3 rounded-2xl bg-card p-4 sm:grid-cols-[1fr_1fr_auto]"
         onSubmit={async (e) => {
           e.preventDefault()
           const sentinel = {
@@ -399,7 +400,7 @@ function General() {
 
   return (
     <Section title="General" text="When bots run, and how they reach you.">
-      <form onSubmit={save} className="grid gap-4">
+      <form onSubmit={save} className="grid gap-4 rounded-2xl bg-card p-4">
         <Field
           label="Timezone"
           htmlFor="timezone"

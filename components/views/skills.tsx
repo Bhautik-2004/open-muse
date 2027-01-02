@@ -14,11 +14,12 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Field, ViewBody, ViewHeader } from "@/components/view-header"
+import { Field, LIST, ViewBody, ViewHeader } from "@/components/view-header"
 import { api, attempt } from "@/lib/api"
 import { PRESETS } from "@/lib/skills"
 import { useStore } from "@/lib/store"
 import type { Skill } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 type Draft = Omit<Skill, "id"> & { id?: string }
 
@@ -50,12 +51,12 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
           A skill is a written process any bot can follow. After a task goes
           well, tell the bot to save it as a skill and review what it wrote.
         </p>
-        <ul className="mt-4 divide-y empty:hidden">
+        <ul className={cn(LIST, "mt-4")}>
           {skills.map((s) => (
             <li key={s.id}>
               <button
                 type="button"
-                className="w-full py-3 text-left"
+                className="w-full rounded-lg py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setEditing(s)}
               >
                 <span className="block text-sm font-medium hover:underline">
@@ -70,22 +71,22 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
         </ul>
         {!!shelf.length && (
           <section className="mt-10">
-            <h2 className="font-heading text-lg font-semibold">
-              Ready-made skills
-            </h2>
+            <h2 className="text-base font-semibold">Ready-made skills</h2>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               Open one to read or change it first. Add the ones you will use:
               bots look through your whole list each time.
             </p>
             {shelf.map(({ group, presets }) => (
               <div key={group} className="mt-6">
-                <h3 className="text-sm text-muted-foreground">{group}</h3>
-                <ul className="divide-y">
+                <h3 className="text-sm font-medium text-muted-foreground">
+                  {group}
+                </h3>
+                <ul className={cn(LIST, "mt-2")}>
                   {presets.map((p) => (
                     <li key={p.name} className="flex items-center gap-3">
                       <button
                         type="button"
-                        className="min-w-0 flex-1 py-3 text-left"
+                        className="min-w-0 flex-1 rounded-lg py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setEditing(p)}
                       >
                         <span className="block text-sm font-medium hover:underline">

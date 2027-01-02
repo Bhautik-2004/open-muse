@@ -14,10 +14,23 @@ import { GoalsView } from "@/components/views/goals"
 import { RoutinesView } from "@/components/views/routines"
 import { SettingsView } from "@/components/views/settings"
 import { SkillsView } from "@/components/views/skills"
+import { Surface } from "@/components/view-header"
 import { Welcome } from "@/components/views/welcome"
 import { useRoute } from "@/hooks/use-route"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+
+const VIEWS: Record<
+  string,
+  React.ComponentType<{ menu: React.ReactNode }> | undefined
+> = {
+  goals: GoalsView,
+  routines: RoutinesView,
+  skills: SkillsView,
+  connectors: ConnectorsView,
+  activity: ActivityView,
+  settings: SettingsView,
+}
 
 export function App() {
   const auth = useStore((s) => s.auth)
@@ -64,6 +77,7 @@ function Shell() {
     return () => window.removeEventListener("keydown", toggle)
   }, [])
 
+  const View = VIEWS[view] ?? Welcome
   const menuButton = (
     <Button
       variant="ghost"
@@ -80,17 +94,17 @@ function Shell() {
   )
 
   return (
-    <div className="flex h-svh overflow-hidden">
+    <div className="flex h-svh overflow-hidden bg-background md:gap-4 md:p-3">
       <aside
         className={cn(
-          "my-2 ml-2 hidden shrink-0 overflow-hidden rounded-3xl bg-sidebar ring-1 ring-border transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none md:block",
-          collapsed ? "w-16" : "w-70"
+          "hidden shrink-0 overflow-hidden rounded-4xl border border-sidebar-border bg-sidebar shadow-float transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none md:block",
+          collapsed ? "w-16" : "w-65"
         )}
       >
         {collapsed ? (
           <Rail onExpand={() => setCollapsed(false)} />
         ) : (
-          <div className="h-full w-70">
+          <div className="h-full w-[calc(--spacing(65)-2px)]">
             <Sidebar onCollapse={() => setCollapsed(true)} />
           </div>
         )}
@@ -98,7 +112,7 @@ function Shell() {
       <Sheet open={menu} onOpenChange={setMenu}>
         <SheetContent
           side="left"
-          className="w-72 overflow-hidden rounded-r-3xl bg-sidebar p-0"
+          className="w-72 overflow-hidden rounded-r-4xl border-0 bg-sidebar p-0"
           showCloseButton={false}
         >
           <SheetTitle className="sr-only">Menu</SheetTitle>
@@ -109,27 +123,17 @@ function Shell() {
         {!live && (
           <p
             role="status"
-            className="border-b bg-muted px-4 py-1.5 text-center text-xs text-muted-foreground"
+            className="bg-muted px-4 py-1.5 text-center text-xs text-muted-foreground md:mb-2 md:rounded-xl"
           >
             Connecting to the server…
           </p>
         )}
         {view === "c" && id ? (
           <Chat key={id} id={id} menu={menuButton} />
-        ) : view === "goals" ? (
-          <GoalsView menu={menuButton} />
-        ) : view === "routines" ? (
-          <RoutinesView menu={menuButton} />
-        ) : view === "skills" ? (
-          <SkillsView menu={menuButton} />
-        ) : view === "connectors" ? (
-          <ConnectorsView menu={menuButton} />
-        ) : view === "activity" ? (
-          <ActivityView menu={menuButton} />
-        ) : view === "settings" ? (
-          <SettingsView menu={menuButton} />
         ) : (
-          <Welcome menu={menuButton} />
+          <Surface>
+            <View menu={menuButton} />
+          </Surface>
         )}
       </main>
     </div>

@@ -3,27 +3,36 @@
 import {
   CalendarClockIcon,
   HistoryIcon,
+  HouseIcon,
   MoreHorizontalIcon,
   PanelLeftIcon,
   PlugIcon,
   PlusIcon,
   ScrollTextIcon,
+  SearchIcon,
   SettingsIcon,
   TargetIcon,
   Trash2Icon,
   UsersIcon,
+  XIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useTheme } from "next-themes"
+import { useRef, useState } from "react"
 
 import { BotDialog, DeleteBot } from "@/components/bot-dialog"
-import { BotFace } from "@/components/bot-face"
+import { BotFace, MUSE } from "@/components/bot-face"
 import { DeleteChat } from "@/components/delete-chat"
 import { GroupDialog } from "@/components/group-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -70,31 +79,18 @@ export async function startChat(botIds: string[], title = "") {
 }
 
 const row =
-  "bot-host relative isolate flex w-full items-center gap-2.5 rounded-2xl px-2 py-1.5 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent/50 focus-visible:ring-3 focus-visible:ring-ring/40"
+  "bot-host relative isolate flex w-full items-center rounded-xl px-2 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+const pill =
+  "flex h-9 flex-1 items-center justify-center rounded-full bg-sidebar-accent text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5"
 
 /** Shared between rows, so it slides from the old one to the new. */
 function Active() {
   return (
     <span
       aria-hidden
-      className="absolute inset-0 -z-10 rounded-2xl bg-sidebar-accent"
+      className="absolute inset-0 -z-10 rounded-xl bg-sidebar-accent"
       style={{ viewTransitionName: "nav-active" }}
     />
-  )
-}
-
-const mono = {
-  "--bot": "var(--primary)",
-  "--bot-ink": "var(--primary-foreground)",
-} as React.CSSProperties
-
-/** The wordmark is a bot too. */
-function Wordmark() {
-  return (
-    <span className="flex items-center gap-2 font-heading text-xl font-bold tracking-tight">
-      <BotFace seed="muse" color="mono" gaze style={mono} />
-      Open Muse
-    </span>
   )
 }
 
@@ -130,9 +126,9 @@ export function Rail({ onExpand }: { onExpand: () => void }) {
       <a
         href="#/"
         aria-label="Home"
-        className="bot-host mt-4 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+        className="bot-host mt-3.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <BotFace seed="muse" color="mono" gaze style={mono} />
+        <BotFace seed="muse" color="mono" gaze style={MUSE} />
       </a>
       <div className="py-3">
         <Collapse label="Expand sidebar" onClick={onExpand} />
@@ -265,59 +261,41 @@ export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
   const { view, id } = useRoute()
   const bots = useStore((s) => s.bots)
   const conversations = useStore((s) => s.conversations)
-  const [adding, setAdding] = useState<"bot" | "group" | null>(null)
+  /** What to look for, or null while the search is closed. */
+  const [query, setQuery] = useState<string | null>(null)
   const open = view === "c" ? conversations.find((c) => c.id === id) : undefined
   const groups = conversations.filter((c) => c.kind === "group")
+  const term = query?.trim().toLowerCase() ?? ""
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center justify-between pr-2 pl-4">
-        <a
-          href="#/"
-          className="bot-host rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+      <Toolbar query={query} onQuery={setQuery} home={!view} />
+      {term ? (
+        <Results term={term} openId={id} />
+      ) : (
+        <nav
+          className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-1 pb-2"
+          aria-label="Bots and chats"
         >
-          <Wordmark />
-        </a>
-        {onCollapse && (
-          <Collapse label="Collapse sidebar" onClick={onCollapse} />
-        )}
-      </div>
-      <nav
-        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
-        aria-label="Bots and chats"
-      >
-        <Heading
-          label="Bots"
-          action="New bot"
-          onAction={() => setAdding("bot")}
-        />
-        {bots.map((bot) => (
-          <BotRow
-            key={bot.id}
-            bot={bot}
-            active={open?.kind === "dm" && open.bot_ids[0] === bot.id}
-            openId={id}
-          />
-        ))}
-        {!bots.length && (
-          <p className="px-2 py-1 text-sm text-muted-foreground">None yet.</p>
-        )}
-
-        {bots.length > 1 && (
-          <>
-            <Heading
-              label="Groups"
-              action="New group"
-              onAction={() => setAdding("group")}
-              className="mt-4"
+          {bots.map((bot) => (
+            <BotRow
+              key={bot.id}
+              bot={bot}
+              active={open?.kind === "dm" && open.bot_ids[0] === bot.id}
+              openId={id}
             />
-            {groups.map((c) => (
-              <GroupRow key={c.id} chat={c} active={c.id === id} />
-            ))}
-          </>
-        )}
-      </nav>
-      <nav className="shrink-0 p-2" aria-label="Workspace">
+          ))}
+          {!bots.length && (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              Your bots will be listed here.
+            </p>
+          )}
+          {groups.map((c) => (
+            <GroupRow key={c.id} chat={c} active={c.id === id} />
+          ))}
+        </nav>
+      )}
+      <nav className="shrink-0 px-2 pt-2" aria-label="Workspace">
         {LINKS.map(({ view: target, label, icon: Icon }) => (
           <a
             key={target}
@@ -325,16 +303,123 @@ export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
             aria-current={view === target ? "page" : undefined}
             className={cn(
               row,
-              "text-muted-foreground",
+              "h-9 gap-3 font-medium text-muted-foreground hover:text-foreground [@media(max-height:50rem)]:h-7.5",
               view === target && "text-foreground"
             )}
           >
             {view === target && <Active />}
-            <Icon className="size-4" />
+            <Icon className="size-4.5" />
             <span className="flex-1">{label}</span>
           </a>
         ))}
       </nav>
+      <Workspace onCollapse={onCollapse} />
+    </div>
+  )
+}
+
+function Toolbar(props: {
+  query: string | null
+  onQuery: (query: string | null) => void
+  home: boolean
+}) {
+  const { query, onQuery } = props
+  const many = useStore((s) => s.bots.length > 1)
+  const [adding, setAdding] = useState<"bot" | "group" | null>(null)
+  const search = useRef<HTMLButtonElement>(null)
+
+  function close() {
+    onQuery(null)
+    // The button only exists again after this render.
+    requestAnimationFrame(() => search.current?.focus())
+  }
+
+  return (
+    <div className="flex shrink-0 gap-2 p-2">
+      {query === null ? (
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  ref={search}
+                  type="button"
+                  className={pill}
+                  aria-label="Search"
+                  onClick={() => onQuery("")}
+                />
+              }
+            >
+              <SearchIcon />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Search</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <a
+                  href="#/"
+                  className={cn(pill, props.home && "text-foreground")}
+                  aria-label="Home"
+                  aria-current={props.home ? "page" : undefined}
+                />
+              }
+            >
+              <HouseIcon />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Home</TooltipContent>
+          </Tooltip>
+        </>
+      ) : (
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-sidebar-accent pr-2 pl-3 focus-within:ring-2 focus-within:ring-ring">
+          <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return
+              // Inside the phone menu, Escape would close that as well.
+              e.stopPropagation()
+              close()
+            }}
+            placeholder="Search"
+            aria-label="Search bots and chats"
+            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
+          />
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={close}
+            className="grid size-5 shrink-0 place-items-center rounded-full bg-foreground/10 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <XIcon className="size-3" />
+          </button>
+        </div>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              className={cn(
+                "h-9 rounded-full px-0",
+                query === null ? "flex-1" : "w-9"
+              )}
+              aria-label="New bot or group"
+            />
+          }
+        >
+          <PlusIcon className="size-4.5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onClick={() => setAdding("bot")}>
+            <PlusIcon /> New bot
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!many} onClick={() => setAdding("group")}>
+            <UsersIcon /> New group
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <BotDialog
         open={adding === "bot"}
         onOpenChange={(o) => setAdding(o ? "bot" : null)}
@@ -347,47 +432,125 @@ export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
   )
 }
 
-function Heading(props: {
-  label: string
-  action: string
-  onAction: () => void
-  className?: string
-}) {
+/** Bots by name or job, and chats by title. */
+function Results({ term, openId }: { term: string; openId: string }) {
+  const bots = useStore((s) => s.bots)
+  const conversations = useStore((s) => s.conversations)
+  const open = conversations.find((c) => c.id === openId)
+  const has = (text: string) => text.toLowerCase().includes(term)
+  const people = bots.filter((b) => has(b.name) || has(b.role))
+  const groups = conversations.filter((c) => c.kind === "group" && has(c.title))
+  const side = conversations.filter(
+    (c) => c.kind === "dm" && !c.main && has(c.title)
+  )
   return (
-    <div
-      className={cn(
-        "flex items-center justify-between py-1 pl-2 text-xs text-muted-foreground",
-        props.className
-      )}
+    <nav
+      className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-1 pb-2"
+      aria-label="Search results"
     >
-      {props.label}
-      <Tooltip>
-        <TooltipTrigger
+      {people.map((bot) => (
+        <BotRow
+          key={bot.id}
+          bot={bot}
+          active={open?.kind === "dm" && open.bot_ids[0] === bot.id}
+          openId={openId}
+          flat
+        />
+      ))}
+      {groups.map((c) => (
+        <GroupRow key={c.id} chat={c} active={c.id === openId} />
+      ))}
+      {side.map((c) => (
+        <ChatRow key={c.id} chat={c} active={c.id === openId} />
+      ))}
+      <p
+        role="status"
+        className="px-2 py-3 text-sm text-muted-foreground empty:hidden"
+      >
+        {!people.length && !groups.length && !side.length && "Nothing found."}
+      </p>
+    </nav>
+  )
+}
+
+/** Where this is, how everyone is doing, and what applies to the whole app. */
+function Workspace({ onCollapse }: { onCollapse?: () => void }) {
+  const { theme, setTheme } = useTheme()
+  const bots = useStore((s) => s.bots.length)
+  const busy = useStore((s) => s.running.length)
+  const waiting = useStore((s) => s.approvals.length)
+  return (
+    <div className="m-2 flex h-14 shrink-0 items-center rounded-xl bg-sidebar-accent pr-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger
           render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={props.onAction}
-              aria-label={props.action}
+            <button
+              type="button"
+              className="bot-host flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-xl pl-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             />
           }
         >
-          <PlusIcon />
-        </TooltipTrigger>
-        <TooltipContent>{props.action}</TooltipContent>
-      </Tooltip>
+          <BotFace seed="muse" color="mono" style={MUSE} />
+          <span className="min-w-0">
+            <span className="block truncate font-medium">Open Muse</span>
+            <span
+              className={cn(
+                "block truncate text-muted-foreground",
+                waiting > 0 && "text-attention"
+              )}
+            >
+              {waiting
+                ? `${waiting} ${waiting === 1 ? "needs" : "need"} you`
+                : busy
+                  ? `${busy} working`
+                  : `${bots} ${bots === 1 ? "bot" : "bots"}`}
+            </span>
+          </span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" sideOffset={8} className="w-48">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+              <DropdownMenuRadioItem value="system">
+                Like this device
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={async () => {
+              await attempt(api("/auth/logout", "POST"))
+              window.location.reload()
+            }}
+          >
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {onCollapse && <Collapse label="Collapse sidebar" onClick={onCollapse} />}
     </div>
   )
 }
+
+/** Room for a row's button, made only when that button shows. Touch screens always show it. */
+const makeRoom =
+  "group-hover/row:pr-10 group-has-data-popup-open/row:pr-10 group-has-focus-visible/row:pr-10 pointer-coarse:pr-10"
+const reveal =
+  "absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-fine:opacity-0"
 
 function BotRow({
   bot,
   active,
   openId,
+  flat,
 }: {
   bot: Bot
   active: boolean
   openId: string
+  /** Without the list of its chats. */
+  flat?: boolean
 }) {
   const conversations = useStore((s) => s.conversations)
   const mood = useMood(bot.id)
@@ -406,10 +569,11 @@ function BotRow({
         : bot.role || "Ready"
   return (
     <div>
-      <div className="relative">
+      <div className="group/row relative">
         <button
           type="button"
-          className={cn(row, "pr-10")}
+          aria-current={active ? "true" : undefined}
+          className={cn(row, "h-13.5 gap-3", makeRoom)}
           onClick={() => void openBot(bot, conversations)}
         >
           {active && <Active />}
@@ -418,15 +582,15 @@ function BotRow({
             color={bot.color}
             shape={bot.shape}
             mood={mood}
+            className="mx-0.5"
           />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate leading-tight font-medium">
-              {bot.name}
-            </span>
+          <span className="min-w-0 flex-1 leading-5">
+            <span className="block truncate font-medium">{bot.name}</span>
             <span
               className={cn(
-                "block truncate text-xs text-muted-foreground",
-                mood === "waiting" && "text-attention"
+                "block truncate text-muted-foreground",
+                mood === "waiting" && "text-attention",
+                mood === "working" && "text-working"
               )}
             >
               {hint}
@@ -440,14 +604,17 @@ function BotRow({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+                className={reveal}
                 aria-label={`Options for ${bot.name}`}
               />
             }
           >
-            <MoreHorizontalIcon />
+            <MoreHorizontalIcon className="size-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-36">
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem onClick={() => void startChat([bot.id])}>
+              New side chat
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setDialog("edit")}>
               Edit
             </DropdownMenuItem>
@@ -470,30 +637,21 @@ function BotRow({
         open={dialog === "delete"}
         onOpenChange={(o) => setDialog(o ? "delete" : null)}
       />
-      {active && chats.length > 0 && (
-        <div className="mt-1 mb-2 ml-6 animate-in border-l-2 border-sidebar-accent pl-2 duration-200 fade-in slide-in-from-top-1">
-          {main && side.length > 0 && (
-            <ChatRow chat={main} active={main.id === openId} />
-          )}
+      {active && !flat && side.length > 0 && (
+        <div className="mt-1 mb-2 ml-13 animate-in duration-200 fade-in slide-in-from-top-1">
+          {main && <ChatRow chat={main} active={main.id === openId} />}
           {(all ? side : side.slice(0, 5)).map((c) => (
             <ChatRow key={c.id} chat={c} active={c.id === openId} />
           ))}
           {side.length > 5 && (
             <button
               type="button"
-              className="w-full rounded-lg px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+              className="w-full rounded-lg px-2 py-1 text-left text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setAll(!all)}
             >
               {all ? "Show fewer" : `Show all ${side.length}`}
             </button>
           )}
-          <button
-            type="button"
-            className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => void startChat([bot.id])}
-          >
-            <PlusIcon className="size-3" /> New side chat
-          </button>
         </div>
       )}
     </div>
@@ -503,17 +661,17 @@ function BotRow({
 function ChatRow({ chat, active }: { chat: Conversation; active: boolean }) {
   const [deleting, setDeleting] = useState(false)
   return (
-    <div className="group/chat flex items-center rounded-lg hover:bg-sidebar-accent/50">
+    <div className="group/row flex items-center rounded-lg hover:bg-sidebar-accent/60">
       <a
         href={`#/c/${chat.id}`}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40",
+          "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           active && "font-medium text-foreground"
         )}
       >
         <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-        <span className="shrink-0 tabular-nums opacity-70">
+        <span className="shrink-0 text-xs tabular-nums">
           {ago(chat.updated)}
         </span>
       </a>
@@ -530,48 +688,60 @@ function GroupRow({ chat, active }: { chat: Conversation; active: boolean }) {
     .map((id) => bots.find((b) => b.id === id))
     .filter((b): b is Bot => !!b)
   return (
-    <div className="group/chat relative">
+    <div className="group/row relative">
       <a
         href={`#/c/${chat.id}`}
         aria-current={active ? "page" : undefined}
-        className={cn(row, "pr-10")}
+        className={cn(row, "h-13.5 gap-3", makeRoom)}
       >
         {active && <Active />}
         {members.length ? (
-          <span className="flex shrink-0 -space-x-3">
-            {members.slice(0, 3).map((b) => (
+          <span className="mx-0.5 flex w-8 shrink-0 -space-x-3.5">
+            {members.slice(0, 2).map((b) => (
               <BotFace
                 key={b.id}
                 seed={b.slug}
                 color={b.color}
                 shape={b.shape}
-                className="size-6"
+                className="size-5.5"
               />
             ))}
           </span>
         ) : (
-          <UsersIcon className="size-4 text-muted-foreground" />
+          <UsersIcon className="mx-2.5 size-4 text-muted-foreground" />
         )}
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {chat.title}
+        <span className="min-w-0 flex-1 leading-5">
+          <span className="block truncate font-medium">{chat.title}</span>
+          <span className="block truncate text-muted-foreground">
+            {members.map((b) => b.name).join(", ") || "Everyone left"}
+          </span>
         </span>
         <Status conversations={[chat]} />
       </a>
-      <span className="absolute top-1/2 right-2 -translate-y-1/2">
-        <DeleteButton title={chat.title} onClick={() => setDeleting(true)} />
-      </span>
+      <DeleteButton
+        title={chat.title}
+        onClick={() => setDeleting(true)}
+        className="absolute top-1/2 right-2 -translate-y-1/2"
+      />
       <DeleteChat chat={chat} open={deleting} onOpenChange={setDeleting} />
     </div>
   )
 }
 
 /** Appears with the pointer or focus; always there on touch screens, which have neither. */
-function DeleteButton(props: { title: string; onClick: () => void }) {
+function DeleteButton(props: {
+  title: string
+  onClick: () => void
+  className?: string
+}) {
   return (
     <Button
       variant="ghost"
       size="icon-xs"
-      className="text-muted-foreground group-hover/chat:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-fine:opacity-0"
+      className={cn(
+        "text-muted-foreground group-hover/row:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-fine:opacity-0",
+        props.className
+      )}
       aria-label={`Delete chat ${props.title}`}
       onClick={props.onClick}
     >
@@ -596,7 +766,7 @@ function Status({ conversations }: { conversations: Conversation[] }) {
     )
   if (conversations.some((c) => c.updated > c.read_at + 1))
     return (
-      <span className="size-2 rounded-full bg-foreground">
+      <span className="size-2 rounded-full bg-primary">
         <span className="sr-only">Unread</span>
       </span>
     )

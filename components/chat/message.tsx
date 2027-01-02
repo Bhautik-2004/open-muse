@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   CircleDashedIcon,
   CircleIcon,
+  CopyIcon,
   DownloadIcon,
   FileIcon,
   LoaderIcon,
@@ -16,9 +17,10 @@ import { BotFace } from "@/components/bot-face"
 import { GoalCard, IdeaCard } from "@/components/chat/cards"
 import { Helpers } from "@/components/chat/helpers"
 import { Markdown } from "@/components/chat/markdown"
+import { LiveStatus } from "@/components/chat/status"
 import { describeTool } from "@/components/chat/tool-names"
 import { Button } from "@/components/ui/button"
-import { fileUrl, imageUrl } from "@/lib/api"
+import { attempt, fileUrl, imageUrl } from "@/lib/api"
 import { fileLabel, OpenFile } from "@/lib/files"
 import { bubbles } from "@/lib/bubbles"
 import { clock, duration, moment } from "@/lib/format"
@@ -63,13 +65,13 @@ const PAUSE = 60 * 60 // seconds of silence after which the chat says what time 
 export const MessageView = memo(function MessageView({
   message,
   bot,
-  group: inGroup,
+  last,
   after,
 }: {
   message: Message
   bot?: Bot
-  /** In a group you need to see who is talking. With one bot you know. */
-  group: boolean
+  /** Whether someone else speaks next, so this is where the bot signs off. */
+  last: boolean
   /** The message above this one. */
   after?: Message
 }) {
@@ -87,19 +89,21 @@ export const MessageView = memo(function MessageView({
     ) : message.role === "event" ? (
       <EventMessage message={message} />
     ) : (
-      <BotMessage message={message} bot={bot} named={inGroup} fresh={fresh} />
+      <BotMessage message={message} bot={bot} signed={last} fresh={fresh} />
     )
   return (
     <>
       {paused && (
-        <p className="pt-6 pb-4 text-center text-xs text-muted-foreground first:pt-0">
-          {moment(message.created)}
+        <p className="pt-6 pb-4 text-center first:pt-0">
+          <span className="inline-block rounded-full bg-muted px-2 py-1 text-[13px] leading-4.5 font-medium text-muted-foreground">
+            {moment(message.created)}
+          </span>
         </p>
       )}
       <div
         className={cn(
           !paused && "empty:hidden",
-          !paused && (after?.role === message.role ? "mt-2" : "mt-5")
+          !paused && (after?.role === message.role ? "mt-2" : "mt-3")
         )}
       >
         {body}
@@ -111,72 +115,103 @@ export const MessageView = memo(function MessageView({
 function BotMessage({
   message,
   bot,
-  named,
+  signed,
   fresh,
 }: {
   message: Message
   bot?: Bot
-  named: boolean
+  signed: boolean
   fresh: boolean
 }) {
   const running = message.status === "running"
   const blocks = group(message.parts)
-  // Until there is something to show, the bot on the ledge speaks for itself.
-  // And a reaction can be the whole answer.
-  if (!blocks.length && (running || message.status === "done")) return null
+  // A reaction can be the whole answer.
+  if (!blocks.length && message.status === "done") return null
   const waiting = message.parts.some(
     (p) => p.type === "tool" && p.status === "waiting"
   )
   const took = message.usage?.seconds
   return (
     <article
-      className={cn("flex items-start gap-3", fresh && "message-in")}
+      className={cn(
+        "flex flex-col items-start gap-1.5 text-sm",
+        fresh && "message-in"
+      )}
       aria-busy={running}
       title={`${clock(message.created)}${
         !running && took !== undefined ? `, took ${duration(took)}` : ""
       }`}
     >
-      {named && (
-        <BotFace
-          seed={bot?.slug ?? "gone"}
-          color={bot?.color ?? "teal"}
-          shape={bot?.shape}
-          mood={waiting ? "waiting" : running ? "working" : "idle"}
-        />
+      <p className="sr-only">{bot?.name ?? "Removed bot"}</p>
+      {blocks.map((block, i) =>
+        block.kind === "tools" ? (
+          <Work
+            key={i}
+            parts={block.parts}
+            live={running && i === blocks.length - 1}
+          />
+        ) : block.kind === "helpers" ? (
+          <div key={i} className="w-full">
+            <Helpers part={block.part} bot={bot} live={running} />
+          </div>
+        ) : (
+          <PartView key={i} part={block.part} />
+        )
       )}
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 text-[15px] leading-relaxed">
-        <p
-          className={cn(
-            "pl-1 font-heading text-sm font-semibold",
-            !named && "sr-only"
-          )}
-        >
-          {bot?.name ?? "Removed bot"}
+      {(message.status === "stopped" || message.status === "interrupted") && (
+        <p className="pl-1 text-sm text-muted-foreground">
+          {message.status === "stopped"
+            ? "You stopped this."
+            : "The server restarted while this was running."}
         </p>
-        {blocks.map((block, i) =>
-          block.kind === "tools" ? (
-            <Work
-              key={i}
-              parts={block.parts}
-              live={running && i === blocks.length - 1}
-            />
-          ) : block.kind === "helpers" ? (
-            <div key={i} className="w-full">
-              <Helpers part={block.part} bot={bot} live={running} />
-            </div>
+      )}
+      {(running || signed) && (
+        <div className="flex min-h-6 max-w-full items-center gap-1.5 pl-3 text-[13px] leading-4.5 font-medium text-muted-foreground">
+          <BotFace
+            seed={bot?.slug ?? "gone"}
+            color={bot?.color ?? "teal"}
+            shape={bot?.shape}
+            mood={waiting ? "waiting" : running ? "working" : "idle"}
+            className="size-4.5"
+          />
+          {running ? (
+            <LiveStatus message={message} />
           ) : (
-            <PartView key={i} part={block.part} />
-          )
-        )}
-        {(message.status === "stopped" || message.status === "interrupted") && (
-          <p className="pl-1 text-sm text-muted-foreground">
-            {message.status === "stopped"
-              ? "You stopped this."
-              : "The server restarted while this was running."}
-          </p>
-        )}
-      </div>
+            <span aria-hidden className="truncate">
+              {bot?.name ?? "Removed bot"}
+            </span>
+          )}
+          {!running && <CopyReply message={message} />}
+        </div>
+      )}
     </article>
+  )
+}
+
+function CopyReply({ message }: { message: Message }) {
+  const [copied, setCopied] = useState(false)
+  const text = message.parts
+    .flatMap((p) => (p.type === "text" && p.text.trim() ? [p.text.trim()] : []))
+    .join("\n\n")
+  // The clipboard only exists on localhost and HTTPS.
+  if (!text || !globalThis.navigator?.clipboard) return null
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="text-muted-foreground"
+      aria-label={copied ? "Copied" : "Copy reply"}
+      onClick={async () => {
+        if (
+          !(await attempt(navigator.clipboard.writeText(text).then(() => true)))
+        )
+          return
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }}
+    >
+      {copied ? <CheckIcon /> : <CopyIcon />}
+    </Button>
   )
 }
 
@@ -189,7 +224,7 @@ function UserMessage({ message, fresh }: { message: Message; fresh: boolean }) {
         part.type === "text" ? (
           <p
             key={i}
-            className="max-w-[85%] rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-primary-foreground"
+            className="max-w-[85%] rounded-3xl bg-card px-3 py-3 text-sm wrap-anywhere whitespace-pre-wrap sm:max-w-130"
           >
             {part.text}
           </p>
@@ -221,7 +256,7 @@ function Reactions({ message }: { message: Message }) {
             key={r.bot_id}
             title={name}
             className={cn(
-              "grid h-7 min-w-7 place-items-center rounded-full border-2 border-background bg-muted px-1 text-sm leading-none",
+              "grid h-7 min-w-7 place-items-center rounded-full border-2 border-sidebar bg-card px-1 text-sm leading-none",
               i >= before && "reaction-in"
             )}
           >
@@ -245,7 +280,7 @@ function EventMessage({ message }: { message: Message }) {
       <summary className="cursor-pointer list-none hover:text-foreground">
         Routine “{title}” started at {clock(message.created)}
       </summary>
-      <p className="mx-auto mt-2 max-w-md rounded-2xl bg-muted p-3 text-left text-sm whitespace-pre-wrap">
+      <p className="mx-auto mt-2 max-w-md rounded-2xl bg-card p-3 text-left text-sm whitespace-pre-wrap">
         {text}
       </p>
     </details>
@@ -258,7 +293,7 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       return bubbles(part.text).map((text, i) => (
         <div
           key={i}
-          className="max-w-full rounded-3xl rounded-bl-md bg-muted px-4 py-2.5 sm:max-w-[92%]"
+          className="max-w-full rounded-3xl bg-muted p-3 sm:max-w-130"
         >
           <Markdown text={text} />
         </div>
@@ -271,7 +306,7 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       return (
         <p
           role="alert"
-          className="rounded-2xl bg-destructive/8 px-4 py-3 text-sm wrap-anywhere whitespace-pre-wrap text-destructive"
+          className="max-w-full rounded-3xl bg-destructive/8 p-3 text-sm wrap-anywhere whitespace-pre-wrap text-destructive sm:max-w-130"
         >
           {part.text}
         </p>
@@ -280,7 +315,7 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       return <FileCard path={part.path} name={part.name} image={part.image} />
     case "plan":
       return (
-        <ol className="w-full max-w-md space-y-1.5 rounded-3xl border px-4 py-3 text-sm">
+        <ol className="w-full max-w-md space-y-2 rounded-3xl bg-card p-3 text-sm">
           {part.steps.map((s, i) => {
             const Icon =
               {
@@ -332,7 +367,7 @@ export function FileCard({
       : null
   const open = useContext(OpenFile)
   return (
-    <div className="w-72 max-w-full overflow-hidden rounded-2xl border bg-card text-sm">
+    <div className="w-72 max-w-full overflow-hidden rounded-3xl bg-card text-sm">
       {picture && (
         <button
           type="button"
@@ -348,7 +383,7 @@ export function FileCard({
           />
         </button>
       )}
-      <div className="flex items-center pr-2 hover:bg-muted/60">
+      <div className="flex items-center pr-2 hover:bg-accent">
         <button
           type="button"
           onClick={() => open(path)}
@@ -432,7 +467,7 @@ function ToolRow({ part, nested }: { part: ToolPart; nested?: boolean }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2.5 rounded-3xl px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30"
       >
         <span
           className={cn(
@@ -509,7 +544,7 @@ function ToolRow({ part, nested }: { part: ToolPart; nested?: boolean }) {
 
 function Code({ text }: { text: string }) {
   return (
-    <pre className="max-h-72 overflow-auto rounded-xl bg-background/80 p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+    <pre className="max-h-72 overflow-auto rounded-xl bg-card p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
       {text}
     </pre>
   )

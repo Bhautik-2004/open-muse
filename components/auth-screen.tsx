@@ -34,7 +34,7 @@ export function AuthScreen({ mode }: { mode: "setup" | "login" | "offline" }) {
   }
 
   return (
-    <div className="grid min-h-svh place-items-center p-6">
+    <div className="grid min-h-svh place-items-center bg-sidebar p-6">
       <div className="w-full max-w-sm">
         {/* They look away while you type your password. */}
         <div className="flex justify-center gap-2">
@@ -54,22 +54,26 @@ export function AuthScreen({ mode }: { mode: "setup" | "login" | "offline" }) {
             />
           ))}
         </div>
-        <div className="relative rounded-[2rem] border bg-card p-7">
+        <div className="relative rounded-4xl bg-card p-6 shadow-float">
           {mode === "offline" ? (
             <>
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 className="text-lg font-semibold tracking-tight">
                 The server is not answering
               </h1>
               <p className="mt-1 mb-5 text-sm text-muted-foreground">
                 Check that it is running, then try again.
               </p>
-              <Button className="w-full" onClick={() => void checkAuth()}>
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={() => void checkAuth()}
+              >
                 Try again
               </Button>
             </>
           ) : (
             <form onSubmit={submit}>
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 className="text-lg font-semibold tracking-tight">
                 {mode === "setup" ? "Set a password" : "Welcome back"}
               </h1>
               <p className="mt-1 mb-5 text-sm text-muted-foreground">
@@ -101,6 +105,7 @@ export function AuthScreen({ mode }: { mode: "setup" | "login" | "offline" }) {
               </p>
               <Button
                 type="submit"
+                size="lg"
                 className="mt-2 w-full"
                 disabled={busy || !password}
               >

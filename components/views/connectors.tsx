@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Field, ViewBody, ViewHeader } from "@/components/view-header"
+import { Field, LIST, ViewBody, ViewHeader } from "@/components/view-header"
 import { api, attempt } from "@/lib/api"
 import { type Service, SERVICES } from "@/lib/services"
 import { useStore } from "@/lib/store"
@@ -71,7 +71,7 @@ export function ConnectorsView({ menu }: { menu: React.ReactNode }) {
         <Button onClick={() => setAdding(true)}>Add connector</Button>
       </ViewHeader>
       <ViewBody>
-        <ul className="divide-y">
+        <ul className={LIST}>
           {connectors.map((c) => (
             <li key={c.id} className="flex items-start gap-3 py-4">
               <div className="min-w-0 flex-1 text-sm">
@@ -157,18 +157,16 @@ export function ConnectorsView({ menu }: { menu: React.ReactNode }) {
         </ul>
         {!!available.length && (
           <section className={connectors.length ? "mt-10" : undefined}>
-            <h2 className="font-heading text-lg font-semibold">
-              Connect with a sign-in
-            </h2>
+            <h2 className="text-base font-semibold">Connect with a sign-in</h2>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               You sign in on the service’s own page. Bots can use it without
               ever seeing your password or keys.
             </p>
-            <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
               {available.map((s) => (
                 <li
                   key={s.url}
-                  className="flex items-center gap-3 border-b py-3"
+                  className="flex items-center gap-3 rounded-2xl bg-card p-4"
                 >
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">{s.name}</p>

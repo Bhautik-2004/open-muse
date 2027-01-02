@@ -25,6 +25,8 @@ const BODIES = [
     d="M13 2.5a14 14 0 0 1 14 0l7 4a12 12 0 0 1 6 10.500v7a12 12 0 0 1-6 10l-7 4a14 14 0 0 1-14 0l-7-4a12 12 0 0 1-6-10v-7A12 12 0 0 1 6 6.500z"
   />,
 ]
+/** How far the darker side reaches, in steps small enough to read as one solid edge. */
+const DEPTH = [0.6, 1.2, 1.8, 2.4, 3]
 const EYES = [
   { rx: 3, ry: 4.6 },
   { rx: 3.6, ry: 3.6 },
@@ -36,6 +38,13 @@ function hash(text: string) {
   for (const c of text) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return (h ^ (h >>> 13)) >>> 0
 }
+
+/** Open Muse itself is one of them, in the color of the app. Use with color="mono". */
+export const MUSE = {
+  "--bot": "var(--primary)",
+  "--bot-side": "oklch(0.42 0.2 262)",
+  "--bot-ink": "var(--primary-foreground)",
+} as React.CSSProperties
 
 /** A bot's face doubles as its status: it blinks when idle, reads when working, looks up when it needs you. */
 export function BotFace({
@@ -58,6 +67,7 @@ export function BotFace({
 }) {
   const h = hash(seed)
   const body = SHAPES.findIndex((s) => s === shape)
+  const silhouette = BODIES[body < 0 ? (h >>> 4) % BODIES.length : body]
   const eye = EYES[h % EYES.length]
   const gap = 7 + (h % 2)
   const root = useRef<HTMLSpanElement>(null)
@@ -95,6 +105,7 @@ export function BotFace({
       style={
         {
           "--bot": `var(--bot-${color}, var(--bot-teal))`,
+          "--bot-side": `var(--bot-${color}-side, var(--bot-teal-side))`,
           "--delay": `${-(h % 50) / 10}s`,
           ...style,
         } as React.CSSProperties
@@ -103,9 +114,14 @@ export function BotFace({
     >
       <svg viewBox="0 0 40 40" className="size-full overflow-visible">
         <g className="bot-body">
-          <g fill="var(--bot)">
-            {BODIES[body < 0 ? (h >>> 4) % BODIES.length : body]}
+          <g fill="var(--bot-side)">
+            {DEPTH.map((d) => (
+              <g key={d} transform={`translate(${d} ${d * 0.5})`}>
+                {silhouette}
+              </g>
+            ))}
           </g>
+          <g fill="var(--bot)">{silhouette}</g>
           <g className="bot-look">
             {mood === "asleep" ? (
               <g

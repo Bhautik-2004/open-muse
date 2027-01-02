@@ -30,7 +30,7 @@ const finish = (takeover: Approval) =>
 function LocalComputer({ takeover }: { takeover?: Approval }) {
   const held = useStore((s) => s.control)
   return (
-    <div className="space-y-3 p-4 text-sm">
+    <div className="space-y-3 rounded-2xl bg-sidebar p-3 text-sm max-xl:mx-3">
       <p className="font-medium">Bots use this computer</p>
       <p className="max-w-prose text-muted-foreground">
         Open Muse is running without Docker. When a bot browses, a separate
@@ -110,7 +110,7 @@ function Desktop({ takeover }: { takeover?: Approval }) {
 
   return (
     <>
-      <div className="flex min-h-12 flex-wrap items-center gap-2 px-4 py-2 text-sm">
+      <div className="flex min-h-12 flex-wrap items-center gap-2 pb-2 text-sm max-xl:px-3">
         <span className="min-w-0 flex-1 text-muted-foreground">
           {status !== "live"
             ? "Not connected"
@@ -151,9 +151,9 @@ function Desktop({ takeover }: { takeover?: Approval }) {
           </Button>
         )}
       </div>
-      <div className="relative mx-4 mb-4 min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 max-xl:mx-3">
         {/* The desktop is 1280x800; noVNC scales it into this box. */}
-        <div className="relative aspect-[1280/800] max-h-full w-full overflow-hidden rounded-xl border bg-muted">
+        <div className="relative aspect-[1280/800] max-h-full w-full overflow-hidden rounded-2xl bg-sidebar">
           <div ref={screen} className="absolute inset-0" />
         </div>
         {status !== "live" && (

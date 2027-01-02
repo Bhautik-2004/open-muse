@@ -67,10 +67,10 @@ function Form({ onDone }: { onDone: () => void }) {
           const at = chosen.indexOf(bot.id)
           return (
             <li key={bot.id}>
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-muted">
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-accent">
                 <input
                   type="checkbox"
-                  className="accent-foreground"
+                  className="accent-primary"
                   checked={at >= 0}
                   disabled={at < 0 && chosen.length >= MAX}
                   onChange={() =>

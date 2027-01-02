@@ -8,6 +8,7 @@ import { BotFace } from "@/components/bot-face"
 import { IdeaCard } from "@/components/chat/cards"
 import { openBot } from "@/components/sidebar"
 import { Button } from "@/components/ui/button"
+import { ViewHeader } from "@/components/view-header"
 import { useMood, useStore } from "@/lib/store"
 import type { Bot } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -71,69 +72,70 @@ export function Welcome({ menu }: { menu: React.ReactNode }) {
 
   return (
     <>
-      <header className="flex h-16 shrink-0 items-center gap-2 px-3 md:px-6">
-        {menu}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-10">
-        <div className="px-5 md:px-10">
-          <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-            {bots.length
-              ? "Who’s on it today?"
-              : "Who do you want on your team?"}
-          </h1>
-          {!bots.length && (
-            <p className="mt-4 max-w-xl text-muted-foreground">
-              A bot has its own computer, with a browser, a terminal and files.
-              It keeps working when you close this page, and asks before doing
-              anything that matters.
-            </p>
-          )}
-        </div>
-        {bots.length > 0 && <Stage bots={bots} onAdd={() => start(null)} />}
-        <Ideas />
-        <section className="px-3 pt-10 md:px-8">
-          {bots.length > 0 && (
-            <h2 className="mb-3 px-2 text-xl font-semibold">
-              Bring in someone new
+      <ViewHeader title="Home" menu={menu} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-8 px-3 pt-4 pb-10 md:px-6">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight text-balance">
+              {bots.length
+                ? "Who’s on it today?"
+                : "Who do you want on your team?"}
             </h2>
-          )}
-          <ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
-            {PRESETS.map(({ pitch, ...p }, i) => (
-              <li key={p.name}>
-                <button
-                  type="button"
-                  onClick={() => start(p)}
-                  className="bot-host flex h-full w-full items-start gap-4 rounded-3xl p-3 text-left transition-[background-color,scale] duration-200 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-[0.98] xl:flex-col xl:p-4"
-                >
-                  <BotFace
-                    seed={p.name.toLowerCase()}
-                    color={p.color}
-                    gaze
-                    className={bots.length ? "size-14" : "size-14 xl:size-24"}
-                    style={{ "--enter": `${i * 70}ms` } as React.CSSProperties}
-                  />
-                  <span className="text-sm">
-                    <span className="font-heading text-lg leading-tight font-semibold">
-                      {p.role}
+            {!bots.length && (
+              <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                A bot has its own computer, with a browser, a terminal and
+                files. It keeps working when you close this page, and asks
+                before doing anything that matters.
+              </p>
+            )}
+          </div>
+          {bots.length > 0 && <Team bots={bots} onAdd={() => start(null)} />}
+          <Ideas />
+          <section>
+            {bots.length > 0 && (
+              <h2 className="mb-3 text-base font-semibold">
+                Bring in someone new
+              </h2>
+            )}
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {PRESETS.map(({ pitch, ...p }, i) => (
+                <li key={p.name}>
+                  <button
+                    type="button"
+                    onClick={() => start(p)}
+                    className="bot-host flex h-full w-full items-center gap-4 rounded-3xl bg-card p-4 text-left text-sm transition-[background-color,scale] duration-200 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
+                  >
+                    <BotFace
+                      seed={p.name.toLowerCase()}
+                      color={p.color}
+                      gaze
+                      className="size-14"
+                      style={
+                        { "--enter": `${i * 70}ms` } as React.CSSProperties
+                      }
+                    />
+                    <span>
+                      <span className="block font-medium">{p.role}</span>
+                      <span className="mt-0.5 block text-muted-foreground">
+                        {pitch}
+                      </span>
                     </span>
-                    <span className="mt-1 block text-muted-foreground">
-                      {pitch}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!bots.length && (
-            <Button
-              variant="outline"
-              className="mt-4 ml-3"
-              onClick={() => start(null)}
-            >
-              Start from scratch
-            </Button>
-          )}
-        </section>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!bots.length && (
+              <Button
+                variant="outline"
+                size="lg"
+                className="mt-4"
+                onClick={() => start(null)}
+              >
+                Start from scratch
+              </Button>
+            )}
+          </section>
+        </div>
       </div>
       <BotDialog
         preset={preset ?? undefined}
@@ -151,9 +153,9 @@ function Ideas() {
   const open = ideas.filter((i) => i.status === "open").slice(0, 6)
   if (!open.length) return null
   return (
-    <section className="px-5 pt-10 md:px-10">
-      <h2 className="mb-3 text-xl font-semibold">Ideas for you</h2>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <section>
+      <h2 className="mb-3 text-base font-semibold">Ideas for you</h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
         {open.map((idea) => {
           const bot = bots.find((b) => b.id === idea.bot_id)
           return (
@@ -184,85 +186,69 @@ function Ideas() {
   )
 }
 
-/** Everyone on your team, standing on the same floor. Pick one and it walks into its chat. */
-function Stage({ bots, onAdd }: { bots: Bot[]; onAdd: () => void }) {
-  const size = bots.length <= 3 ? 136 : bots.length <= 5 ? 108 : 84
+const TILE =
+  "bot-host flex h-full w-full flex-col items-center rounded-3xl bg-card px-3 pt-6 pb-4 text-center text-sm transition-[background-color,scale] duration-200 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
+
+/** Everyone on your team. Pick one and it walks into its chat. */
+function Team({ bots, onAdd }: { bots: Bot[]; onAdd: () => void }) {
   return (
-    <section aria-label="Your bots" className="relative mt-8">
-      <div
-        aria-hidden
-        className="absolute inset-x-0 bottom-0 h-28 bg-(--floor)"
-      />
-      <ul className="relative flex items-end gap-2 overflow-x-auto px-2 pt-10 pb-5 sm:gap-6 md:px-7">
-        {bots.map((bot, i) => (
-          <Performer key={bot.id} bot={bot} size={size} order={i} />
-        ))}
-        <li className="shrink-0">
-          <button
-            type="button"
-            onClick={onAdd}
-            className="group flex flex-col items-center rounded-3xl px-2 pt-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            style={{ width: size + 24 }}
-          >
-            <span
-              className="grid place-items-center rounded-[34%] border-2 border-dashed border-foreground/35 text-muted-foreground transition-[border-color,color,scale] duration-200 group-hover:border-foreground group-hover:text-foreground group-active:scale-[0.96]"
-              style={{ width: size, height: size }}
-            >
-              <PlusIcon className="size-7" />
-            </span>
-            <span className="mt-4 block font-heading text-lg leading-tight font-semibold">
-              New bot
-            </span>
-            <span className="block whitespace-nowrap text-muted-foreground">
-              From scratch
-            </span>
-          </button>
-        </li>
-      </ul>
-    </section>
+    <ul
+      aria-label="Your bots"
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+    >
+      {bots.map((bot, i) => (
+        <Member key={bot.id} bot={bot} order={i} />
+      ))}
+      <li>
+        <button
+          type="button"
+          onClick={onAdd}
+          className={cn(
+            TILE,
+            "border border-dashed border-foreground/20 bg-transparent"
+          )}
+        >
+          <span className="grid size-20 place-items-center rounded-full bg-muted text-muted-foreground">
+            <PlusIcon className="size-6" />
+          </span>
+          <span className="mt-4 font-medium">New bot</span>
+          <span className="text-muted-foreground">From scratch</span>
+        </button>
+      </li>
+    </ul>
   )
 }
 
-function Performer(props: { bot: Bot; size: number; order: number }) {
-  const { bot, size, order } = props
+function Member({ bot, order }: { bot: Bot; order: number }) {
   const conversations = useStore((s) => s.conversations)
   const mood = useMood(bot.id)
   return (
-    <li className="shrink-0">
+    <li>
       <button
         type="button"
         onClick={() => void openBot(bot, conversations)}
-        className="bot-host flex flex-col items-center rounded-3xl px-2 pt-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        style={{ width: size + 24 }}
+        className={TILE}
       >
-        <span className="relative">
-          <span
-            aria-hidden
-            className="absolute inset-x-2 -bottom-1.5 h-3 rounded-[50%] bg-black/20"
-          />
-          <BotFace
-            seed={bot.slug}
-            color={bot.color}
-            shape={bot.shape}
-            mood={mood}
-            gaze
-            style={
-              {
-                width: size,
-                height: size,
-                viewTransitionName: `bot-${bot.id}`,
-                "--enter": `${order * 70}ms`,
-              } as React.CSSProperties
-            }
-          />
-        </span>
-        <span className="mt-4 block w-full truncate font-heading text-lg leading-tight font-semibold">
-          {bot.name}
-        </span>
+        <BotFace
+          seed={bot.slug}
+          color={bot.color}
+          shape={bot.shape}
+          mood={mood}
+          gaze
+          className="size-20"
+          style={
+            {
+              viewTransitionName: `bot-${bot.id}`,
+              "--enter": `${order * 70}ms`,
+            } as React.CSSProperties
+          }
+        />
+        <span className="mt-4 w-full truncate font-medium">{bot.name}</span>
         <span
           className={cn(
-            "block w-full truncate text-muted-foreground",
-            mood === "waiting" && "font-medium text-attention"
+            "w-full truncate text-muted-foreground",
+            mood === "waiting" && "font-medium text-attention",
+            mood === "working" && "text-working"
           )}
         >
           {mood === "waiting"

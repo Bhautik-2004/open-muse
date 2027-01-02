@@ -1,7 +1,7 @@
 "use client"
 
 import { BotFace } from "@/components/bot-face"
-import { Empty, ViewBody, ViewHeader } from "@/components/view-header"
+import { Empty, LIST, ViewBody, ViewHeader } from "@/components/view-header"
 import { useFetch } from "@/hooks/use-fetch"
 import { dateTime } from "@/lib/format"
 import { useStore } from "@/lib/store"
@@ -38,7 +38,7 @@ function Log() {
       </Empty>
     )
   return (
-    <ul className="divide-y">
+    <ul className={LIST}>
       {data?.map((a) => {
         const bot = bots.find((b) => b.id === a.bot_id)
         const extra =
@@ -47,7 +47,7 @@ function Log() {
           <li key={a.id}>
             <a
               href={`#/c/${a.conversation_id}`}
-              className="flex items-center gap-3 py-3 text-sm"
+              className="flex items-center gap-3 rounded-lg py-3 text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {bot && (
                 <BotFace seed={bot.slug} color={bot.color} shape={bot.shape} />

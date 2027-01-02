@@ -57,16 +57,16 @@ updates, backups and common problems.
 
 ## What it does
 
-- **Bots with a job.** Each has a name, instructions, a model, its own memory and its own folder. What they learn about
-  you is shared, so you only say it once.
+- **Bots with a job.** Each has a name, a face, instructions, a model, its own memory and its own folder. What they learn
+  about you is shared, so you only say it once. Change any of it in the profile beside the chat.
 - **One ongoing chat.** A new bot introduces itself and asks what it needs to know. You keep talking in one main chat,
-  with side chats for separate topics.
+  with side chats for separate topics, and can search them all by name.
 - **They write first.** A bot looks up once or three times a day, checks its goals and your recent chat, and messages you
   only if something is worth it. It can look but not act. You choose how much, or turn it off.
 - **Goals and ideas.** Bots track what you are working towards, and offer next steps you accept with one tap.
 - **A computer you can watch.** A Linux desktop with Chromium and a shell. Look on live, or take control.
 - **Approvals.** Consequential actions wait for you: allow once, always allow, or deny and say what to do instead. An
-  optional second model can review them first.
+  optional second model can review them first. Set how much a bot may do right from the message box.
 - **Takeover.** Bots never type passwords, codes or card numbers. They hand you the browser instead.
 - **Connectors.** Sign in to Notion, Linear, Canva, Todoist and others, or add any MCP server. Credentials stay out of the
   bots' reach.

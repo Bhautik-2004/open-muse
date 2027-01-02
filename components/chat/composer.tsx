@@ -2,18 +2,36 @@
 
 import {
   ArrowUpIcon,
+  ChevronDownIcon,
   LoaderIcon,
-  PaperclipIcon,
+  PlusIcon,
+  ShieldCheckIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react"
 import { useRef, useState } from "react"
 
+import { BotDialog } from "@/components/bot-dialog"
 import { BotFace } from "@/components/bot-face"
-import { Perch } from "@/components/chat/perch"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { api, attempt } from "@/lib/api"
-import type { Bot, Message, Uploaded } from "@/lib/types"
+import { autonomyLevels, effectiveAutonomy, updateBot } from "@/lib/bots"
+import { AUTONOMY, ENGINE_NAMES } from "@/lib/format"
+import { useStore } from "@/lib/store"
+import type { Autonomy, Bot, Uploaded } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 export async function uploadFile(
   file: File,
@@ -31,13 +49,11 @@ export function Composer({
   bots,
   running,
   group,
-  message,
 }: {
   id: string
   bots: Bot[]
   running: boolean
   group: boolean
-  message?: Message
 }) {
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Uploaded[]>([])
@@ -129,123 +145,197 @@ export function Composer({
     : `Message ${bots[0]?.name ?? ""}`
 
   return (
-    <div>
-      <Perch bots={bots} conversation={id} message={message} draft={text} />
-      <div
-        className="relative z-10 rounded-[1.75rem] border bg-card p-2 shadow-[0_8px_24px_-12px_oklch(0_0_0/0.25)] transition-[border-color] focus-within:border-ring"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault()
-          void attach(e.dataTransfer.files)
-        }}
-      >
-        {matches.length > 0 && (
-          <ul className="absolute bottom-full left-2 z-30 mb-2 w-56 rounded-2xl bg-popover p-1 shadow-lg ring-1 ring-foreground/10">
-            {matches.map((bot, i) => (
-              <li key={bot.id}>
-                <button
-                  type="button"
-                  data-active={i === picked}
-                  className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-accent data-[active=true]:bg-accent"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => insert(bot)}
-                >
-                  <BotFace
-                    seed={bot.slug}
-                    color={bot.color}
-                    shape={bot.shape}
-                    className="size-5"
-                  />
-                  {bot.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {(files.length > 0 || uploading > 0) && (
-          <ul className="flex flex-wrap gap-1.5 px-1 pt-1 pb-2">
-            {files.map((f) => (
-              <li
-                key={f.path}
-                className="flex items-center gap-1 rounded-xl bg-muted py-1 pr-1 pl-2.5 text-xs"
+    <div
+      className="relative z-10 rounded-3xl bg-card p-2.5 shadow-float"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault()
+        void attach(e.dataTransfer.files)
+      }}
+    >
+      {matches.length > 0 && (
+        <ul className="absolute bottom-full left-0 z-30 mb-2 w-56 rounded-xl bg-popover p-1 shadow-lg ring-1 ring-foreground/10">
+          {matches.map((bot, i) => (
+            <li key={bot.id}>
+              <button
+                type="button"
+                data-active={i === picked}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent data-[active=true]:bg-accent"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insert(bot)}
               >
-                <span className="max-w-48 truncate">{f.name}</span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${f.name}`}
-                  onClick={() => setFiles(files.filter((o) => o !== f))}
-                >
-                  <XIcon />
-                </Button>
-              </li>
-            ))}
-            {uploading > 0 && (
-              <li className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
-                <LoaderIcon className="size-3 animate-spin" /> Uploading
-              </li>
-            )}
-          </ul>
-        )}
-        <textarea
-          ref={area}
-          rows={1}
-          autoFocus
-          value={text}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          className="field-sizing-content max-h-60 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 text-[15px] outline-none placeholder:text-muted-foreground"
-          onChange={(e) => change(e.target.value, e.target.selectionStart)}
-          onKeyDown={onKeyDown}
-          onPaste={(e) => {
-            if (e.clipboardData.files.length) {
-              e.preventDefault()
-              void attach(e.clipboardData.files)
-            }
+                <BotFace
+                  seed={bot.slug}
+                  color={bot.color}
+                  shape={bot.shape}
+                  className="size-5"
+                />
+                {bot.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(files.length > 0 || uploading > 0) && (
+        <ul className="flex flex-wrap gap-1.5 px-1 pt-1 pb-2">
+          {files.map((f) => (
+            <li
+              key={f.path}
+              className="flex items-center gap-1 rounded-lg bg-muted py-1 pr-1 pl-2.5 text-xs"
+            >
+              <span className="max-w-48 truncate">{f.name}</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Remove ${f.name}`}
+                onClick={() => setFiles(files.filter((o) => o !== f))}
+              >
+                <XIcon />
+              </Button>
+            </li>
+          ))}
+          {uploading > 0 && (
+            <li className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
+              <LoaderIcon className="size-3 animate-spin" /> Uploading
+            </li>
+          )}
+        </ul>
+      )}
+      <textarea
+        ref={area}
+        rows={1}
+        autoFocus
+        value={text}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="field-sizing-content max-h-60 min-h-11 w-full resize-none bg-transparent px-1.5 pt-1.5 pb-3 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+        onChange={(e) => change(e.target.value, e.target.selectionStart)}
+        onKeyDown={onKeyDown}
+        onPaste={(e) => {
+          if (e.clipboardData.files.length) {
+            e.preventDefault()
+            void attach(e.clipboardData.files)
+          }
+        }}
+      />
+      <div className="flex items-center gap-1.5">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            void attach([...(e.target.files ?? [])])
+            e.target.value = ""
           }}
         />
-        <div className="flex items-center gap-1.5">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              void attach([...(e.target.files ?? [])])
-              e.target.value = ""
-            }}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => picker.current?.click()}
-            aria-label="Attach files"
-          >
-            <PaperclipIcon />
-          </Button>
-          <span className="flex-1" />
-          {running && (
-            <Button
-              variant="outline"
-              onClick={() =>
-                void attempt(api(`/conversations/${id}/stop`, "POST"))
+        <Button
+          variant="secondary"
+          size="icon-lg"
+          onClick={() => picker.current?.click()}
+          aria-label="Attach files"
+        >
+          <PlusIcon />
+        </Button>
+        {!group && bots[0] && <Permission bot={bots[0]} />}
+        <span className="flex-1" />
+        {!group && bots[0] && <Model bot={bots[0]} />}
+        {running && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  aria-label="Stop"
+                  onClick={() =>
+                    void attempt(api(`/conversations/${id}/stop`, "POST"))
+                  }
+                />
               }
             >
-              <SquareIcon className="fill-current" /> Stop
-            </Button>
-          )}
-          <Button
-            size="icon"
-            onClick={() => void send()}
-            disabled={
-              (!text.trim() && !files.length) || uploading > 0 || sending
-            }
-            aria-label="Send"
-          >
-            <ArrowUpIcon />
-          </Button>
-        </div>
+              <SquareIcon className="size-3.5 fill-current" />
+            </TooltipTrigger>
+            <TooltipContent>Stop</TooltipContent>
+          </Tooltip>
+        )}
+        <Button
+          size="icon-lg"
+          onClick={() => void send()}
+          disabled={(!text.trim() && !files.length) || uploading > 0 || sending}
+          aria-label="Send"
+        >
+          <ArrowUpIcon />
+        </Button>
       </div>
     </div>
+  )
+}
+
+const choice =
+  "min-w-0 font-medium text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+
+/** How much the bot may do on its own, next to where you tell it what to do. */
+function Permission({ bot }: { bot: Bot }) {
+  const local = useStore((s) => s.local)
+  const current = effectiveAutonomy(bot.autonomy, local)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            className={cn(choice, "px-2")}
+            aria-label={`Permission: ${AUTONOMY[current].label}`}
+          />
+        }
+      >
+        <ShieldCheckIcon />
+        <span className="truncate">{AUTONOMY[current].label}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" sideOffset={8} className="w-72">
+        <DropdownMenuRadioGroup
+          value={current}
+          onValueChange={(v) =>
+            void updateBot(bot.id, { autonomy: v as Autonomy })
+          }
+        >
+          {autonomyLevels(local).map((level) => (
+            <DropdownMenuRadioItem key={level} value={level} closeOnClick>
+              <span>
+                <span className="block font-medium">
+                  {AUTONOMY[level].label}
+                </span>
+                <span className="block text-xs text-muted-foreground!">
+                  {AUTONOMY[level].hint}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** What the bot thinks with. Choosing another needs more than a menu, so it opens the editor there. */
+function Model({ bot }: { bot: Bot }) {
+  const [open, setOpen] = useState(false)
+  const name =
+    bot.model ||
+    (bot.engine === "api" ? "Choose a model" : ENGINE_NAMES[bot.engine])
+  return (
+    <>
+      <Button
+        variant="ghost"
+        className={cn(choice, "px-2 @max-sm:hidden")}
+        aria-label={`Model: ${name}`}
+        onClick={() => setOpen(true)}
+      >
+        <span className="max-w-40 truncate">{name}</span>
+        <ChevronDownIcon />
+      </Button>
+      <BotDialog bot={bot} open={open} onOpenChange={setOpen} at="model" />
+    </>
   )
 }

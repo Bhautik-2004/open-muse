@@ -99,9 +99,9 @@ export function FileView(props: {
       tabIndex={-1}
       aria-label={name}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="panel-in flex min-w-0 flex-col outline-none max-lg:absolute max-lg:inset-0 lg:w-[46%] lg:max-w-4xl lg:border-l"
+      className="panel-in flex min-w-0 flex-col overflow-hidden bg-sidebar outline-none max-xl:absolute max-xl:inset-0 max-xl:z-20 md:rounded-4xl xl:w-[46%] xl:max-w-4xl"
     >
-      <header className="flex h-16 shrink-0 items-center gap-1 border-b px-3">
+      <header className="flex h-14 shrink-0 items-center gap-1 px-3">
         {onBack && (
           <Button
             variant="ghost"
@@ -203,7 +203,7 @@ function Body(props: { file: Loaded; kind: FileKind; name: string }) {
         </p>
       )}
       {kind === "markdown" ? (
-        <div className="mx-auto max-w-3xl px-6 py-5 text-[15px] leading-relaxed">
+        <div className="mx-auto max-w-3xl px-6 py-5 text-sm leading-relaxed">
           <Markdown text={file.text} />
         </div>
       ) : kind === "table" ? (

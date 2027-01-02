@@ -34,8 +34,8 @@ export function Files({ home }: { home: string }) {
   }
 
   return (
-    <div className="p-4">
-      <div className="mb-2 flex items-center gap-1 text-sm">
+    <div className="pb-4">
+      <div className="mb-3 flex items-center gap-1 pl-1 text-sm">
         <nav
           className="flex min-w-0 flex-1 flex-wrap items-center gap-1"
           aria-label="Folder"
@@ -60,7 +60,7 @@ export function Files({ home }: { home: string }) {
             </Fragment>
           ))}
         </nav>
-        <Button variant="ghost" onClick={reload}>
+        <Button variant="ghost" className="px-2" onClick={reload}>
           Refresh
         </Button>
         <input
@@ -87,17 +87,17 @@ export function Files({ home }: { home: string }) {
           This folder is empty.
         </p>
       )}
-      <ul>
+      <ul className="rounded-2xl bg-sidebar p-1 empty:hidden">
         {data?.map((entry) => {
           const full = path ? `${path}/${entry.name}` : entry.name
           return (
             <li
               key={entry.name}
-              className="group flex items-center rounded-xl text-sm hover:bg-muted/60"
+              className="group flex items-center rounded-xl pr-1 text-sm hover:bg-muted/60"
             >
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
                 onClick={() => {
                   if (entry.dir) setPath(full)
                   else open(full)

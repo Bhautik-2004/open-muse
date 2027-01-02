@@ -30,10 +30,10 @@ export function Helpers({
   return (
     <section
       aria-label="Helpers"
-      className="overflow-hidden rounded-3xl bg-muted/60 text-sm"
+      className="max-w-130 overflow-hidden rounded-3xl bg-card text-sm"
     >
-      <p className="flex items-baseline gap-2 px-4 pt-3 pb-1">
-        <span className="font-heading text-base font-semibold">
+      <p className="flex items-baseline gap-2 px-3 pt-3 pb-1">
+        <span className="font-medium">
           {helpers.length === 1 ? "1 helper" : `${helpers.length} helpers`}
           {busy && helpers.length > 1 && " working in parallel"}
         </span>
@@ -56,7 +56,7 @@ export function Helpers({
         ))}
       </ul>
       {over && part.output && (
-        <div className="border-t px-4 py-2.5">
+        <div className="border-t px-3 py-2.5">
           <button
             type="button"
             aria-expanded={reports}
@@ -112,7 +112,7 @@ function HelperRow(props: {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-start gap-3 rounded-2xl px-2.5 py-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="flex w-full items-start gap-3 rounded-xl px-1.5 py-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30"
       >
         <BotFace
           seed={props.seed}

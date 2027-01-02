@@ -1,4 +1,21 @@
-import { BotFace } from "@/components/bot-face"
+import { BotFace, MUSE } from "@/components/bot-face"
+import { cn } from "@/lib/utils"
+
+/** The panel a view is drawn on. It fills the screen on phones and floats on the canvas otherwise. */
+export function Surface({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-sidebar md:rounded-4xl",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Rows that belong together, on one card. */
+export const LIST = "divide-y rounded-2xl bg-card px-4 empty:hidden"
 
 export function ViewHeader({
   title,
@@ -10,9 +27,9 @@ export function ViewHeader({
   children?: React.ReactNode
 }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 px-3 md:px-6">
+    <header className="mx-auto flex h-14 w-full max-w-3xl shrink-0 items-center gap-2 px-3 md:px-6">
       {menu}
-      <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">
+      <h1 className="min-w-0 flex-1 truncate text-base font-semibold">
         {title}
       </h1>
       {children}
@@ -23,7 +40,9 @@ export function ViewHeader({
 export function ViewBody({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="w-full max-w-3xl p-4 md:p-6">{children}</div>
+      <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-8 md:px-6">
+        {children}
+      </div>
     </div>
   )
 }
@@ -42,14 +61,9 @@ export function Empty({
         color="mono"
         mood="asleep"
         className="mb-4 size-16"
-        style={
-          {
-            "--bot": "var(--primary)",
-            "--bot-ink": "var(--primary-foreground)",
-          } as React.CSSProperties
-        }
+        style={MUSE}
       />
-      <p className="font-heading text-lg font-semibold">{title}</p>
+      <p className="text-base font-semibold">{title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-balance text-muted-foreground">
         {children}
       </p>

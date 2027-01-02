@@ -10,25 +10,22 @@ import {
 } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 
-import { PERCH } from "@/components/chat/perch"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, attempt } from "@/lib/api"
 import { useStore } from "@/lib/store"
-import type { Approval, Bot, Message } from "@/lib/types"
+import type { Approval, Message } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** Everything waiting on you, one at a time, so a busy bot cannot bury the conversation. */
 export function Approvals({
   approvals,
-  bots,
   message,
   onTakeover,
 }: {
   approvals: Approval[]
   /** The message being worked on, which knows if a helper is the one asking. */
   message?: Message
-  bots: Bot[]
   onTakeover: () => void
 }) {
   const [index, setIndex] = useState(0)
@@ -41,10 +38,6 @@ export function Approvals({
   const helper = message?.parts
     .flatMap((p) => (p.type === "tool" ? (p.helpers ?? []) : []))
     .find((h) => h.approval === approval.id)
-  const seat = Math.max(
-    0,
-    bots.findIndex((b) => b.id === approval.bot_id)
-  )
 
   return (
     <section
@@ -52,23 +45,23 @@ export function Approvals({
       tabIndex={-1}
       aria-label={count > 1 ? `${count} requests need you` : "A bot needs you"}
       className={cn(
-        "bubble-in relative isolate mb-4 text-sm outline-none",
+        "bubble-in relative isolate text-sm outline-none",
         count > 1 && "mt-4"
       )}
     >
       {count > 2 && (
         <span
           aria-hidden
-          className="absolute inset-x-8 -top-3 -z-20 h-12 rounded-3xl border border-attention/25 bg-attention-soft"
+          className="absolute inset-x-8 -top-3 -z-20 h-12 rounded-3xl border border-attention/25 bg-card"
         />
       )}
       {count > 1 && (
         <span
           aria-hidden
-          className="absolute inset-x-4 -top-1.5 -z-10 h-12 rounded-3xl border border-attention/40 bg-attention-soft"
+          className="absolute inset-x-4 -top-1.5 -z-10 h-12 rounded-3xl border border-attention/35 bg-card"
         />
       )}
-      <div className="rounded-3xl border border-attention/60 bg-attention-soft p-4 shadow-[0_12px_32px_-16px_oklch(0_0_0/0.4)]">
+      <div className="rounded-3xl border border-attention/50 bg-card p-3 shadow-float">
         <ApprovalCard
           key={approval.id}
           approval={approval}
@@ -103,11 +96,6 @@ export function Approvals({
           )}
         </ApprovalCard>
       </div>
-      <span
-        aria-hidden
-        className="absolute -bottom-2 size-4 rotate-45 rounded-br-sm border-r border-b border-attention/60 bg-attention-soft transition-[left] duration-300"
-        style={{ left: 16 + seat * PERCH + 20 }}
-      />
     </section>
   )
 }
@@ -174,7 +162,7 @@ function ApprovalCard({
           <Icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-heading text-base leading-snug font-semibold wrap-anywhere">
+          <p className="text-sm leading-snug font-semibold wrap-anywhere">
             {takeover ? `${name} needs you at the computer` : approval.title}
           </p>
           <p className="text-xs wrap-anywhere text-muted-foreground">

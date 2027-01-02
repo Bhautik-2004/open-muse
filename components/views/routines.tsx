@@ -24,7 +24,13 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { Empty, Field, ViewBody, ViewHeader } from "@/components/view-header"
+import {
+  Empty,
+  Field,
+  LIST,
+  ViewBody,
+  ViewHeader,
+} from "@/components/view-header"
 import { go } from "@/hooks/use-route"
 import { api, attempt } from "@/lib/api"
 import { dateTime, describeCron } from "@/lib/format"
@@ -85,7 +91,7 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
             summarize my industry news”.
           </Empty>
         )}
-        <ul className="divide-y">
+        <ul className={LIST}>
           {routines.map((r) => {
             const bot = bots.find((b) => b.id === r.bot_id)
             const when = [
@@ -104,7 +110,7 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
                 )}
                 <button
                   type="button"
-                  className="min-w-0 flex-1 text-left"
+                  className="min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => setEditing(r)}
                 >
                   <span className="block truncate text-sm font-medium hover:underline">

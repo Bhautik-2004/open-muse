@@ -62,6 +62,9 @@ function markRead(id: string) {
   void api(`/conversations/${id}/read`, "POST").catch(() => {})
 }
 
+/** Counts live events about what /state also lists, so a refresh can tell when one overtook it. */
+let overtaken = 0
+
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useStore = create<Store>((set, get) => ({
@@ -88,7 +91,14 @@ export const useStore = create<Store>((set, get) => ({
 
   async refresh() {
     try {
-      const state = await api<State>("/state")
+      let state: State
+      let before: number
+      let tries = 0
+      // An approval that came in while this was on its way is missing from it, and would vanish.
+      do {
+        before = overtaken
+        state = await api<State>("/state")
+      } while (before !== overtaken && ++tries < 5)
       const open = openConversationId()
       const now = Date.now() / 1000
       // The open chat is read by definition.
@@ -148,6 +158,7 @@ export const useStore = create<Store>((set, get) => ({
       const event = JSON.parse(raw.data) as ServerEvent
       if (event.type === "message") applyMessage(event.message)
       else if (event.type === "approval") {
+        overtaken++
         set((s) => {
           const rest = s.approvals.filter((a) => a.id !== event.approval.id)
           return {
@@ -157,8 +168,10 @@ export const useStore = create<Store>((set, get) => ({
                 : rest,
           }
         })
-      } else if (event.type === "control") set({ control: event.held })
-      else if (event.type === "changed") {
+      } else if (event.type === "control") {
+        overtaken++
+        set({ control: event.held })
+      } else if (event.type === "changed") {
         clearTimeout(refreshTimer)
         refreshTimer = setTimeout(() => refresh().catch(() => {}), 60)
       } else if (
@@ -189,6 +202,7 @@ function applyMessage(message: Message) {
     // A reaction updates the user's message while the bot is still working.
     const running = s.running.filter((r) => r !== id || message.role !== "bot")
     if (message.status === "running") running.push(id)
+    if (s.running.includes(id) !== running.includes(id)) overtaken++
     const isOpen = openConversationId() === id && !document.hidden
     const conversations: Conversation[] = s.conversations.map((c) =>
       c.id === id && message.status !== "running"

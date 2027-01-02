@@ -3,7 +3,8 @@
 import { ChevronRightIcon } from "lucide-react"
 import { useId, useRef, useState } from "react"
 
-import { BotFace, COLORS, SHAPES } from "@/components/bot-face"
+import { AvatarPicker } from "@/components/avatar-picker"
+import { COLORS } from "@/components/bot-face"
 import { ConfirmDelete } from "@/components/confirm-delete"
 import { ModelInput } from "@/components/model-input"
 import { openBot } from "@/components/sidebar"
@@ -29,9 +30,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { Field } from "@/components/view-header"
 import { go, useRoute } from "@/hooks/use-route"
 import { api, attempt } from "@/lib/api"
+import { autonomyLevels, effectiveAutonomy } from "@/lib/bots"
 import { AUTONOMY, CHECKINS, ENGINE_NAMES } from "@/lib/format"
 import { useStore } from "@/lib/store"
-import type { Autonomy, Bot, Checkins, Engine } from "@/lib/types"
+import type { Bot, Checkins, Engine } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export type BotDraft = Omit<
@@ -44,18 +46,21 @@ type Props = {
   preset?: Partial<BotDraft>
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Start at the model instead of the name. */
+  at?: "model"
 }
 
 export function BotDialog(props: Props) {
   const name = useRef<HTMLInputElement>(null)
+  const more = useRef<HTMLElement>(null)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
-        initialFocus={name}
+        initialFocus={props.at === "model" ? more : name}
         className="max-h-[92svh] overflow-y-auto sm:max-w-lg"
       >
         {/* Mounted with the dialog, so every opening starts from the saved values. */}
-        <Form {...props} nameRef={name} />
+        <Form {...props} nameRef={name} moreRef={more} />
       </DialogContent>
     </Dialog>
   )
@@ -98,8 +103,13 @@ function Form({
   bot,
   preset,
   onOpenChange,
+  at,
   nameRef,
-}: Props & { nameRef: React.Ref<HTMLInputElement> }) {
+  moreRef,
+}: Props & {
+  nameRef: React.Ref<HTMLInputElement>
+  moreRef: React.Ref<HTMLElement>
+}) {
   const providers = useStore((s) => s.providers)
   const kinds = useStore((s) => s.provider_kinds)
   const local = useStore((s) => s.local)
@@ -124,11 +134,8 @@ function Form({
         ...preset,
       }
   )
-  // Without a sandbox the server reviews "full" like "auto", so it is not offered.
-  const levels = (Object.keys(AUTONOMY) as Autonomy[]).filter(
-    (level) => !local || level !== "full"
-  )
-  const autonomy = levels.includes(draft.autonomy) ? draft.autonomy : "auto"
+  const levels = autonomyLevels(local)
+  const autonomy = effectiveAutonomy(draft.autonomy, local)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const set = (change: Partial<BotDraft>) =>
@@ -154,7 +161,8 @@ function Form({
 
   // Open when something in there still has to be chosen.
   const [advanced, setAdvanced] = useState(
-    !bots.length ||
+    at === "model" ||
+      !bots.length ||
       (draft.engine === "api" && !(draft.provider_id && draft.model.trim()))
   )
 
@@ -186,53 +194,12 @@ function Form({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="flex items-center gap-4">
-        <BotFace
-          seed={bot?.slug ?? draft.name.toLowerCase()}
-          color={draft.color}
-          shape={draft.shape}
-          gaze
-          className="size-20"
-        />
-        <div className="grid gap-3">
-          <div className="flex gap-1.5" role="radiogroup" aria-label="Shape">
-            {SHAPES.map((shape, i) => (
-              <button
-                key={shape}
-                type="button"
-                role="radio"
-                aria-checked={draft.shape === shape}
-                aria-label={`Shape ${i + 1}`}
-                onClick={() =>
-                  set({ shape: draft.shape === shape ? "" : shape })
-                }
-                className="rounded-lg p-1 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-muted aria-checked:ring-2 aria-checked:ring-foreground"
-              >
-                <BotFace
-                  seed={bot?.slug ?? draft.name.toLowerCase()}
-                  color={draft.color}
-                  shape={shape}
-                  className="block size-6"
-                />
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2 pl-1" role="radiogroup" aria-label="Color">
-            {COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                role="radio"
-                aria-checked={draft.color === color}
-                aria-label={color}
-                onClick={() => set({ color })}
-                style={{ background: `var(--bot-${color})` }}
-                className="size-6 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-popover"
-              />
-            ))}
-          </div>
-        </div>
-      </div>
+      <AvatarPicker
+        seed={bot?.slug ?? draft.name.toLowerCase()}
+        color={draft.color}
+        shape={draft.shape}
+        onChange={set}
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" htmlFor={`${id}-name`}>
@@ -297,6 +264,7 @@ function Form({
 
       <details open={advanced} className="group/more">
         <summary
+          ref={moreRef}
           onClick={(e) => {
             e.preventDefault()
             setAdvanced(!advanced)
@@ -404,14 +372,14 @@ function Form({
                 <label
                   key={level}
                   className={cn(
-                    "flex cursor-pointer gap-3 rounded-2xl border px-3 py-2.5 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/30",
-                    autonomy === level && "border-foreground"
+                    "flex cursor-pointer gap-3 rounded-xl border px-3 py-2.5 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/30",
+                    autonomy === level && "border-primary bg-primary/5"
                   )}
                 >
                   <input
                     type="radio"
                     name={`${id}-autonomy`}
-                    className="mt-1 accent-foreground outline-none"
+                    className="mt-1 accent-primary outline-none"
                     checked={autonomy === level}
                     onChange={() => set({ autonomy: level })}
                   />
