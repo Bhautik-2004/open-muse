@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
-## [Unreleased]
+## [0.4.0] - 2027-01-02
 
 - **Charts in the chat:** bots give the numbers and Open Muse draws a bar, line or pie chart, with values on hover and a
   table view. Smaller models no longer have to write chart code.
@@ -97,6 +97,7 @@ Then open <http://localhost:8000>. The [installation guide](https://github.com/B
 - OpenCode's free models refuse to work with Open Muse.
 - It was tested in Chrome. Firefox, Safari, and running without Docker on macOS and Linux are untested.
 
+[0.4.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.1.0

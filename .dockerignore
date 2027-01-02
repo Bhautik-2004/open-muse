@@ -8,6 +8,7 @@ server/.venv
 server/data
 server/tests
 site
+video
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache

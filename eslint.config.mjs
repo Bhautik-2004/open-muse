@@ -10,6 +10,7 @@ const eslintConfig = defineConfig([
     "computer/**",
     "server/**",
     "public/vendor/**",
+    "video/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

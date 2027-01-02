@@ -65,3 +65,6 @@ docker-compose.override.yml
 
 # copied from node_modules by next.config.ts
 /public/vendor/
+
+# the launch video project
+/video/

@@ -47,7 +47,7 @@ The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server
 Mac with an Apple chip or another ARM machine, build it yourself:
 
 ```bash
-git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.4.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 docker compose up -d --build
 ```
@@ -198,21 +198,21 @@ CLIs included, without a key. For example, send `CALL shell {"command": "ls"}`.
 
 ### Releasing
 
-1. Set the new version in `package.json` (`npm version 0.3.0 --no-git-tag-version`) and `server/pyproject.toml`, then run
+1. Set the new version in `package.json` (`npm version 0.4.0 --no-git-tag-version`) and `server/pyproject.toml`, then run
    `uv lock` in `server/`.
 2. Add a section for it to [`CHANGELOG.md`](CHANGELOG.md), and merge to `main`.
-3. Push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
+3. Push the tag: `git tag v0.4.0 && git push origin v0.4.0`.
 
 The [release workflow](.github/workflows/release.yml) checks that the versions agree, runs every check, and publishes the
-release with that changelog section as its notes. A tag like `v0.3.0-beta.1` becomes a pre-release.
+release with that changelog section as its notes. A tag like `v0.4.0-beta.1` becomes a pre-release.
 
 Then publish the images from that tag. Claude Code must stay out of them, because its licence does not allow passing it
 on; the container downloads it on its first start.
 
 ```bash
-docker build -t bhautik2004/open-muse-server:0.3.0 -t bhautik2004/open-muse-server:latest .
+docker build -t bhautik2004/open-muse-server:0.4.0 -t bhautik2004/open-muse-server:latest .
 docker build --build-arg CLAUDE_VERSION=none \
-  -t bhautik2004/open-muse-computer:0.3.0 -t bhautik2004/open-muse-computer:latest computer
+  -t bhautik2004/open-muse-computer:0.4.0 -t bhautik2004/open-muse-computer:latest computer
 docker push --all-tags bhautik2004/open-muse-server
 docker push --all-tags bhautik2004/open-muse-computer
 ```

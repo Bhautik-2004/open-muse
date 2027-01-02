@@ -81,7 +81,7 @@ internet. [HTTPS and connectors](#use-it-from-other-devices) are covered below.
 With [Git](https://git-scm.com/downloads):
 
 ```bash
-git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.4.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 ```
 
@@ -123,7 +123,7 @@ does, unless you stopped it.
 ### 2. Download and start it
 
 ```bash
-git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.4.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 npm install
 npm run dev:all
@@ -171,7 +171,7 @@ In Portainer, add it under the stack's **Environment variables** and update the 
 | `MUSE_BIND`           | `127.0.0.1` | The IP address it listens on. `0.0.0.0` in the server file. |
 | `MUSE_SECURE_COOKIES` |             | Set to `1` when you serve it over HTTPS.                    |
 | `COMPUTER_MEMORY`     | `4g`        | Memory limit of the bots' computer.                         |
-| `MUSE_VERSION`        | `latest`    | The version to run from Docker Hub, such as `0.3.0`.        |
+| `MUSE_VERSION`        | `latest`    | The version to run from Docker Hub, such as `0.4.0`.        |
 
 ## Use it from other devices
 
@@ -232,7 +232,7 @@ too, such as `pypi.org` and `files.pythonhosted.org`. Claude Code, Codex and Ope
 
 [Make a backup](#back-up-and-restore) first, and read the [changelog](../CHANGELOG.md).
 
-**From Docker Hub:** this gets the newest release. To stay on one version, put `MUSE_VERSION=0.3.0` in `.env`.
+**From Docker Hub:** this gets the newest release. To stay on one version, put `MUSE_VERSION=0.4.0` in `.env`.
 
 ```bash
 docker compose pull
@@ -241,11 +241,11 @@ docker compose up -d
 
 **With Portainer:** open the stack, click **Pull and redeploy**, and turn on the option to re-pull the images.
 
-**Built yourself:** replace `v0.3.0` with the version you want.
+**Built yourself:** replace `v0.4.0` with the version you want.
 
 ```bash
 git fetch --tags
-git checkout v0.3.0
+git checkout v0.4.0
 docker compose up -d --build
 ```
 
