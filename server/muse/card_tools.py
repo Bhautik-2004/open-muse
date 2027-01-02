@@ -194,6 +194,20 @@ async def show_checklist(run, title: str, items):
     return SHOWN
 
 
+async def picture(run, source: str) -> str:
+    """Keeps a copy of a picture from a file or the web, and returns its name."""
+    if source.startswith(("http://", "https://")):
+        check_site(source)
+        data = await computer.fetch_picture(source, sites.listed())
+    else:
+        data = await computer.read_file(inside(run, source))
+    if not (kind := cards.picture_type(data)):
+        raise ToolError("it is not a PNG, JPEG, GIF or WebP picture")
+    if len(data) > MAX_PICTURE:
+        raise ToolError("it is larger than 8 MB")
+    return prompts.store_picture(data, kind)
+
+
 @tool(
     "show_images",
     "Show up to 12 pictures, from files or links that lead to the picture itself.",
@@ -204,22 +218,7 @@ async def show_checklist(run, title: str, items):
 async def show_images(run, images, title: str = ""):
     wanted = cards.each(images, "images", 12, "source")
     web = [str(w["source"]).startswith(("http://", "https://")) for w in wanted]
-
-    async def get(source: str, online: bool) -> str:
-        if online:
-            check_site(source)
-            data = await computer.fetch_picture(source, sites.listed())
-        else:
-            data = await computer.read_file(inside(run, source))
-        if not (kind := cards.picture_type(data)):
-            raise ToolError("it is not a PNG, JPEG, GIF or WebP picture")
-        if len(data) > MAX_PICTURE:
-            raise ToolError("it is larger than 8 MB")
-        return prompts.store_picture(data, kind)
-
-    got = await asyncio.gather(
-        *(get(str(w["source"]), o) for w, o in zip(wanted, web, strict=True)), return_exceptions=True
-    )
+    got = await asyncio.gather(*(picture(run, str(w["source"])) for w in wanted), return_exceptions=True)
     shown, failed = [], []
     for w, result, online in zip(wanted, got, web, strict=True):
         source = str(w["source"])

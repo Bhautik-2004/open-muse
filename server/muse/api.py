@@ -592,10 +592,13 @@ async def stop(id: str):
 
 
 class CardIn(BaseModel):
-    action: Literal["tick", "answer", "pick", "accept", "undo", "reject", "send", "save"]
+    action: Literal["tick", "answer", "pick", "accept", "undo", "reject", "send", "save",
+                    "refresh", "merge", "close", "comment", "ask", "respond", "move", "press"]  # fmt: skip
     index: int = 0
     done: bool = False
     answers: list[str | list[str]] = Field([], max_length=20)
+    item: str = Field("", max_length=200)
+    choice: str = Field("", max_length=40)
     to: str = Field("", max_length=5000)
     cc: str = Field("", max_length=5000)
     subject: str = Field("", max_length=1000)

@@ -236,5 +236,10 @@ def ready() -> list[Connection]:
     return [live for live in _live.values() if live.status == "connected"]
 
 
+def at(host: str) -> Connection | None:
+    """The connector of the service at this address, if it is ready."""
+    return next((live for live in ready() if urlsplit(live.config.get("url") or "").hostname == host), None)
+
+
 def name_of(connector_id: str) -> str:
     return _live[connector_id].name if connector_id in _live else "connector"

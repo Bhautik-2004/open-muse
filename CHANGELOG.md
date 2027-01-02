@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## [Unreleased]
+
+- **Cards for connected services.** A GitHub pull request to merge or comment on, Gmail sorted by what needs a reply, a
+  day of Google Calendar with invitations to answer, and today's Todoist tasks to tick off. They show what the service
+  says, not what the bot remembers.
+- **A card for every other connector:** issues, deployments, errors, payments, designs, files and pages, with buttons
+  that act in the service. You see exactly what is sent before anything changes. It works with connectors you add, too.
+- **One reply, one message.** Bots do the work first and then answer once, instead of sending several bubbles.
+- Replies write themselves out smoothly, and cards and steps ease in, instead of appearing all at once.
+
 ## [0.4.0] - 2027-01-02
 
 - **Charts in the chat:** bots give the numbers and Open Muse draws a bar, line or pie chart, with values on hover and a

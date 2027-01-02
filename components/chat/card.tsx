@@ -4,6 +4,7 @@ import { CalendarCard } from "@/components/chat/card-calendar"
 import { EmailCard } from "@/components/chat/card-email"
 import { FormCard } from "@/components/chat/card-form"
 import { GalleryCard } from "@/components/chat/card-gallery"
+import { ItemsCard } from "@/components/chat/card-items"
 import { MapCard } from "@/components/chat/card-map"
 import {
   ChecklistCard,
@@ -12,6 +13,12 @@ import {
   NumbersCard,
   SourcesCard,
 } from "@/components/chat/card-simple"
+import {
+  DayCard,
+  InboxCard,
+  PullCard,
+  TasksCard,
+} from "@/components/chat/card-service"
 import { TableCard } from "@/components/chat/card-table"
 import type { CardPart } from "@/lib/types"
 
@@ -40,5 +47,15 @@ export function Card({ card, message }: { card: CardPart; message: string }) {
       return <SourcesCard card={card} message={message} />
     case "map":
       return <MapCard card={card} message={message} />
+    case "items":
+      return <ItemsCard card={card} message={message} />
+    case "pull":
+      return <PullCard card={card} message={message} />
+    case "inbox":
+      return <InboxCard card={card} message={message} />
+    case "day":
+      return <DayCard card={card} message={message} />
+    case "tasks":
+      return <TasksCard card={card} message={message} />
   }
 }

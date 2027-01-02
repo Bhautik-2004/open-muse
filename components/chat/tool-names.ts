@@ -63,10 +63,25 @@ export function describeTool(part: ToolPart): {
     case "show_images":
     case "show_sources":
     case "show_map":
+    case "show_inbox":
+    case "show_tasks":
+    case "show_items":
       return {
         icon: LayoutListIcon,
         label: "Made a card",
         target: text("title"),
+      }
+    case "show_pull_request":
+      return {
+        icon: LayoutListIcon,
+        label: "Looked up",
+        target: `${text("repo")} #${part.input.number ?? ""}`,
+      }
+    case "show_day":
+      return {
+        icon: LayoutListIcon,
+        label: "Looked up",
+        target: text("date") || "today",
       }
     case "read_page":
       return { icon: GlobeIcon, label: "Read", target: text("url") }

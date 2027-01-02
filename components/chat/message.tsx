@@ -19,6 +19,7 @@ import { GoalCard, IdeaCard } from "@/components/chat/cards"
 import { Chart } from "@/components/chat/chart"
 import { Card } from "@/components/chat/card"
 import { Helpers } from "@/components/chat/helpers"
+import { LiveText } from "@/components/chat/live-text"
 import { Markdown } from "@/components/chat/markdown"
 import { LiveStatus } from "@/components/chat/status"
 import { describeTool } from "@/components/chat/tool-names"
@@ -26,7 +27,6 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { api, attempt, fileUrl, imageUrl } from "@/lib/api"
 import { fileLabel, OpenFile } from "@/lib/files"
-import { bubbles } from "@/lib/bubbles"
 import { clock, duration, moment } from "@/lib/format"
 import { useStore } from "@/lib/store"
 import type { Bot, Message, Part, ToolPart } from "@/lib/types"
@@ -51,6 +51,11 @@ const CARD_TOOLS = new Set([
   "show_images",
   "show_sources",
   "show_map",
+  "show_pull_request",
+  "show_inbox",
+  "show_day",
+  "show_tasks",
+  "show_items",
 ])
 
 /** Consecutive tool calls read as one stretch of work. An offer comes after the words that lead up to it. */
@@ -74,12 +79,37 @@ function group(parts: Part[]): Block[] {
       offers.push({ kind: "part", part })
     } else if (part.type === "checkin" || part.type === "hello") {
       continue
-    } else if (part.type !== "text" || part.text.trim()) {
+    } else if (part.type === "text") {
+      if (!part.text.trim()) continue
+      // Only something that is not shown came between them, so it is one message.
+      const last = blocks.at(-1)
+      if (last?.kind === "part" && last.part.type === "text")
+        last.part = {
+          ...last.part,
+          text: `${last.part.text.trimEnd()}\n\n${part.text.trimStart()}`,
+        }
+      else blocks.push({ kind: "part", part })
+    } else {
       blocks.push({ kind: "part", part })
     }
   }
   return [...blocks, ...offers]
 }
+
+/** Names that stay with a block when others move, as the plan does with every update. */
+function keyed(blocks: Block[]): [string, Block][] {
+  const counts: Record<string, number> = {}
+  return blocks.map((block) => {
+    const kind = block.kind === "part" ? block.part.type : block.kind
+    counts[kind] = (counts[kind] ?? 0) + 1
+    return [`${kind}-${counts[kind]}`, block]
+  })
+}
+
+const textLength = (block: Block) =>
+  block.kind === "part" && block.part.type === "text"
+    ? block.part.text.length
+    : 0
 
 const PAUSE = 60 * 60 // seconds of silence after which the chat says what time it is
 
@@ -89,6 +119,7 @@ export const MessageView = memo(function MessageView({
   last,
   after,
   later,
+  onGrow,
 }: {
   message: Message
   bot?: Bot
@@ -98,6 +129,8 @@ export const MessageView = memo(function MessageView({
   after?: Message
   /** How many messages follow. */
   later: number
+  /** Called when a reply takes up more room as it is written out. Must stay the same function. */
+  onGrow: () => void
 }) {
   const skew = useStore((s) => s.skew)
   // Only what arrives while you watch moves; history is simply there.
@@ -113,7 +146,13 @@ export const MessageView = memo(function MessageView({
     ) : message.role === "event" ? (
       <EventMessage message={message} />
     ) : (
-      <BotMessage message={message} bot={bot} signed={last} fresh={fresh} />
+      <BotMessage
+        message={message}
+        bot={bot}
+        signed={last}
+        fresh={fresh}
+        onGrow={onGrow}
+      />
     )
   return (
     <>
@@ -143,14 +182,20 @@ function BotMessage({
   bot,
   signed,
   fresh,
+  onGrow,
 }: {
   message: Message
   bot?: Bot
   signed: boolean
   fresh: boolean
+  onGrow: () => void
 }) {
   const running = message.status === "running"
-  const blocks = group(message.parts)
+  const blocks = keyed(group(message.parts))
+  // Opened halfway through, what is already there does not arrive again.
+  const [before] = useState(
+    () => new Map(running ? blocks.map(([key, b]) => [key, textLength(b)]) : [])
+  )
   // A reaction can be the whole answer.
   if (!blocks.length && message.status === "done") return null
   const waiting = message.parts.some(
@@ -169,21 +214,38 @@ function BotMessage({
       }`}
     >
       <p className="sr-only">{bot?.name ?? "Removed bot"}</p>
-      {blocks.map((block, i) =>
-        block.kind === "tools" ? (
-          <Work
-            key={i}
-            parts={block.parts}
-            live={running && i === blocks.length - 1}
-          />
-        ) : block.kind === "helpers" ? (
-          <div key={i} className="w-full">
-            <Helpers part={block.part} bot={bot} live={running} />
+      {blocks.map(([key, block], i) => {
+        const live = running && i === blocks.length - 1
+        if (fresh && block.kind === "part" && block.part.type === "text")
+          return (
+            <LiveText
+              key={key}
+              text={block.part.text}
+              start={before.get(key) ?? 0}
+              live={live}
+              onGrow={onGrow}
+            />
+          )
+        return (
+          <div
+            key={key}
+            className={cn(
+              "flex w-full flex-col items-start",
+              fresh && !before.has(key) && "message-in"
+            )}
+          >
+            {block.kind === "tools" ? (
+              <Work parts={block.parts} live={live} />
+            ) : block.kind === "helpers" ? (
+              <div className="w-full">
+                <Helpers part={block.part} bot={bot} live={running} />
+              </div>
+            ) : (
+              <PartView part={block.part} message={message.id} />
+            )}
           </div>
-        ) : (
-          <PartView key={i} part={block.part} message={message.id} />
         )
-      )}
+      })}
       {(message.status === "stopped" || message.status === "interrupted") && (
         <p className="pl-1 text-sm text-muted-foreground">
           {message.status === "stopped"
@@ -450,14 +512,11 @@ function PartView({
 }) {
   switch (part.type) {
     case "text":
-      return bubbles(part.text).map((text, i) => (
-        <div
-          key={i}
-          className="max-w-full rounded-3xl bg-muted p-3 sm:max-w-130"
-        >
-          <Markdown text={text} />
+      return (
+        <div className="max-w-full rounded-3xl bg-muted p-3 sm:max-w-130">
+          <Markdown text={part.text} />
         </div>
-      ))
+      )
     case "idea":
       return <IdeaCard id={part.id} title={part.title} why={part.why} />
     case "goal":

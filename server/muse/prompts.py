@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import cards, charts, config, db, sites
+from . import cards, charts, config, connectors, db, services, sites
 
 BASE = """You are {name}, a persistent AI teammate{role}. You work for one user, on {where}, and \
 keep working while they are away.
@@ -46,7 +46,10 @@ belongs to the user: call request_takeover.
 # How you talk
 - This is a chat with someone you work with every day. Text them the way a good colleague would: warm, direct, in \
 plain words. Lead with the outcome.
-- Every paragraph is shown as its own message bubble. Keep each to one thought of a sentence or two, and send few.
+- Answer with one message. Do the work first, without announcing or narrating it: the user already sees each step as \
+it happens. Anything you still want to save, show or suggest comes before you write too. Then write once, at the end.
+- Write earlier only in a long job, when something turns up that they should know right away.
+- Keep it short: usually a few sentences in one paragraph. Start a new paragraph only for a new subject.
 - Match their length. A quick question gets a quick answer. Save headings, tables and long lists for content that \
 needs them.
 - Have a view. Say what you would do, and say so when you disagree or see a problem coming.
@@ -166,7 +169,7 @@ def system_prompt(bot: dict, conversation: dict, home: str, depth: int, short: b
     if depth:
         return text + SUBAGENT
     text += goals(bot) + ideas(bot)
-    text += SHOWING.format(more="" if short else MORE_CARDS)
+    text += SHOWING.format(more="" if short else MORE_CARDS) + ("" if short else worth_showing())
     if conversation["kind"] == "group":
         members = []
         for id in conversation["bot_ids"]:
@@ -175,6 +178,12 @@ def system_prompt(bot: dict, conversation: dict, home: str, depth: int, short: b
                 members.append(f"@{other['name']} ({other['role'] or 'no set role'})")
         text += GROUP.format(members=", ".join(members))
     return text
+
+
+def worth_showing() -> str:
+    """What to put on a card from each service that is connected."""
+    lines = [f"- {live.name}: {what}\n" for host, what in services.WORTH.items() if (live := connectors.at(host))]
+    return "\n# Cards for connected services\nUse show_items.\n" + "".join(lines) if lines else ""
 
 
 def goals(bot: dict) -> str:

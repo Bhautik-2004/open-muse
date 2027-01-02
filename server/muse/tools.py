@@ -42,6 +42,7 @@ class Tool:
     schema: dict
     fn: Callable[..., Awaitable[Result | str]]
     solo_only: bool = False  # hidden from subagents
+    host: str = ""  # the service it needs a connector for, or * for any
 
 
 TOOLS: dict[str, Tool] = {}
@@ -53,12 +54,19 @@ NOT_IN_CHECKINS = {
 }  # fmt: skip
 
 
-def tool(name: str, description: str, required: dict | None = None, optional: dict | None = None, solo_only=False):
+def tool(
+    name: str,
+    description: str,
+    required: dict | None = None,
+    optional: dict | None = None,
+    solo_only: bool = False,
+    host: str = "",
+):
     props = {**(required or {}), **(optional or {})}
     schema = {"type": "object", "properties": props, "required": list(required or {}), "additionalProperties": False}
 
     def register(fn):
-        TOOLS[name] = Tool(name, description, schema, fn, solo_only)
+        TOOLS[name] = Tool(name, description, schema, fn, solo_only, host)
         return fn
 
     return register
@@ -71,7 +79,8 @@ def s(description: str, **extra) -> dict:
 # What a model with little room can do without.
 ROOMY = {
     "show_numbers", "compare", "propose_edit", "show_calendar", "show_checklist", "show_images", "show_sources",
-    "show_map",
+    "show_map", "show_pull_request", "show_inbox", "show_day", "show_tasks",
+    "show_items",
 }  # fmt: skip
 
 
@@ -86,6 +95,7 @@ def specs(run: "Run", short: bool = False) -> list[dict]:
         # Small models call whatever is on offer, so do not offer what cannot work.
         and not (t.name == "use_skill" and not db.one("SELECT 1 FROM skills LIMIT 1"))
         and not (t.name == "fill_login" and not db.one("SELECT 1 FROM logins LIMIT 1"))
+        and not (t.host and not (connectors.ready() if t.host == "*" else connectors.at(t.host)))
     ]
     return own + connectors.tools()
 
@@ -94,6 +104,24 @@ async def call(run: "Run", name: str, args: dict) -> Result:
     result = await _call(run, name, args)
     result.text = vault.redact(result.text)
     return result
+
+
+def connector_tool(connector_id: str, name: str) -> dict | None:
+    return next((t for t in connectors.tools() if t["connector"] == connector_id and t["tool"] == name), None)
+
+
+async def use_connector(run: "Run", t: dict, args: dict) -> Result:
+    action = sentinel.connector_action(connectors.name_of(t["connector"]), t["tool"], args, t["read_only"])
+    allowed = await run.gate(action)
+    asker = confirm.Confirmation(run, connectors.name_of(t["connector"]), t["tool"], args, allowed)
+    try:
+        text, image, error = await connectors.call(t["connector"], t["tool"], args, asker)
+    finally:
+        if asker.denied:
+            refused(asker.denied)
+    if asker.unanswerable:
+        raise ToolError(asker.unanswerable)
+    return Result(text, image, error)
 
 
 async def _call(run: "Run", name: str, args: dict) -> Result:
@@ -114,17 +142,9 @@ async def _call(run: "Run", name: str, args: dict) -> Result:
             return result if isinstance(result, Result) else Result(result)
         for t in connectors.tools():
             if t["name"] == name:
-                action = sentinel.connector_action(connectors.name_of(t["connector"]), t["tool"], args, t["read_only"])
-                allowed = await run.gate(action)
-                asker = confirm.Confirmation(run, connectors.name_of(t["connector"]), t["tool"], args, allowed)
-                try:
-                    text, image, error = await connectors.call(t["connector"], t["tool"], args, asker)
-                finally:
-                    if asker.denied:
-                        refused(asker.denied)
-                if asker.unanswerable:
-                    raise ToolError(asker.unanswerable)
-                return Result(text[:60_000], image, error)
+                result = await use_connector(run, t, args)
+                result.text = result.text[:60_000]
+                return result
         raise ToolError(f"There is no tool named {name!r}.")
     except (ToolError, charts.ChartError, computer.ComputerError, connectors.ConnectorError) as e:
         return Result(str(e), error=True, denied=isinstance(e, Denied))
@@ -743,4 +763,4 @@ async def delegate(run, tasks: list):
     return "\n\n".join(f"## Task {i}\n{r if isinstance(r, str) else f'Failed: {r}'}" for i, r in enumerate(reports, 1))
 
 
-from . import card_tools  # noqa: E402, F401 -- registers its tools, and needs the ones above
+from . import card_tools, service_tools  # noqa: E402, F401 -- they register their tools, and need the ones above

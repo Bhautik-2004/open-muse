@@ -390,6 +390,47 @@ def as_text(part: dict, most: int = 40) -> str:
         lines += [f"- {p['name']}" + (f", {p['address']}" if p["address"] else "") for p in part["places"]]
     elif kind == "gallery":
         lines += [f"- {i['caption'] or 'Picture'}" for i in part["images"]]
+    elif kind == "pull":
+        lines[0] = f"{part['repo']} #{part['number']}: {part['title']}"
+        lines.append(f"{'draft, ' if part['draft'] else ''}{part['status']}, by {part['author']}, {part['url']}")
+        lines.append(
+            f"+{part['added']} -{part['removed']} in {part['files']} files, {part['head']} into {part['base']}"
+        )
+        if part["status"] == "open" and part["merge"]:
+            lines.append(f"GitHub calls it {part['merge']}")
+        if part["checks"] is None:
+            lines.append("Its checks could not be read")
+        else:
+            lines.append("Checks: " + (", ".join(f"{c['name']} {c['state']}" for c in part["checks"][:most]) or "none"))
+        for r in part["reviews"] or []:
+            lines.append(f"{r['who']} {'approved' if r['approved'] else 'asked for changes'}")
+    elif kind == "items":
+        lines[0] = part["title"] or part["service"]
+        for n, i in enumerate(part["items"]):
+            pressed = part["state"]["pressed"].get(str(n))
+            about = [i["ref"], i["title"], i["amount"], (pressed or {}).get("then") or i["status"]]
+            lines.append("- " + ", ".join(filter(None, about)))
+            lines += [f"  {f['label']}: {f['value']}" for f in i["facts"]]
+            lines += [f"  {t}" for t in (i["text"][:600], i["code"][:600], i["url"]) if t]
+    elif kind == "inbox":
+        names = {"reply": "needs a reply", "read": "worth reading", "later": "can wait"}
+        for t in part["threads"]:
+            about = f"{t['name'] or t['address']}: {t['subject']} ({names[t['group']]})"
+            lines.append(f"- {about}" + (f". {t['note']}" if t["note"] else ""))
+    elif kind == "day":
+        answers = {"needsAction": ", not answered", "declined": ", declined", "tentative": ", maybe"}
+        for e in part["events"][:most]:
+            time = "All day" if e["all_day"] else f"{e['start'][11:]} to {e['end'][11:]}"
+            lines.append(f"{time}: {e['title']}{answers.get(e['reply'], '')}")
+        if not part["events"]:
+            lines.append("Nothing planned")
+    elif kind == "tasks":
+        for t in part["tasks"][:most]:
+            late = ", overdue" if t["day"] and t["day"] < part["date"] else ""
+            did = {"done": "☑", "moved": "→"}.get(part["state"]["done"].get(t["id"]), "☐")
+            lines.append(f"{did} {t['title']}{' at ' + t['time'] if t['time'] else ''}{late}")
+        if not part["tasks"]:
+            lines.append("Nothing due")
     return "\n".join(filter(None, [lines[0], *lines[1:]]) if kind != "email" else lines)
 
 

@@ -1,3 +1,4 @@
+import type { Element, ElementContent, Root } from "hast"
 import { isValidElement, memo, useState } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -64,10 +65,51 @@ const components: Components = {
   ),
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+/** Put each word in its own element, so that words fade in as they are added. Code is read back as text, so not there. */
+function fadeWords() {
+  const walk = (node: Root | Element) => {
+    node.children = (node.children as ElementContent[]).flatMap(
+      (child): ElementContent[] => {
+        if (child.type === "element" && !/^(pre|code)$/.test(child.tagName))
+          walk(child)
+        if (child.type !== "text" || !child.value.trim()) return [child]
+        return child.value
+          .split(/(\s+)/)
+          .filter(Boolean)
+          .map((value) =>
+            value.trim()
+              ? {
+                  type: "element",
+                  tagName: "span",
+                  properties: { className: ["word-in"] },
+                  children: [{ type: "text", value }],
+                }
+              : { type: "text", value }
+          )
+      }
+    )
+  }
+  return walk
+}
+
+const PLAIN: [] = []
+const FADE = [fadeWords]
+
+export const Markdown = memo(function Markdown({
+  text,
+  fade,
+}: {
+  text: string
+  /** For text that is being written while you watch. */
+  fade?: boolean
+}) {
   return (
     <div className="prose-chat">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={fade ? FADE : PLAIN}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>

@@ -1,4 +1,4 @@
-import type { Cell, Place, Span } from "@/lib/types"
+import type { Cell, DayEvent, Place, Span } from "@/lib/types"
 
 /** The number a cell stands for: 1200, "₹1,200", "45%", "(300)". Null when it is words. */
 export function numeric(value: Cell): number | null {
@@ -214,6 +214,39 @@ export function layoutDay<T extends Span>(
 
 export const onDay = (span: Span, day: number) =>
   +clockDate(span.start) < day + DAY && +clockDate(span.end) > day
+
+/** For each event that takes place at the same time as another one you go to, the name of that one. */
+export function clashes(events: DayEvent[]): Map<string, string> {
+  const out = new Map<string, string>()
+  const going = events.filter((e) => e.busy && e.reply !== "declined")
+  for (const a of going)
+    for (const b of going)
+      if (a !== b && a.start < b.end && b.start < a.end && !out.has(a.id))
+        out.set(a.id, b.title)
+  return out
+}
+
+/** For each event that has free time before it, how many minutes. The events are in order. */
+export function gaps(events: DayEvent[]): Map<string, number> {
+  const out = new Map<string, number>()
+  let until = ""
+  for (const e of events) {
+    if (!e.busy || e.reply === "declined") continue
+    if (until && e.start > until)
+      out.set(e.id, (+clockDate(e.start) - +clockDate(until)) / 60_000)
+    if (e.end > until) until = e.end
+  }
+  return out
+}
+
+/** 45 min, 2 h, 1 h 30 min */
+export function gapText(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return [hours && `${hours} h`, rest && `${rest} min`]
+    .filter(Boolean)
+    .join(" ")
+}
 
 // --- map
 

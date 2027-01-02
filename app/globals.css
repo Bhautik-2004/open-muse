@@ -305,6 +305,9 @@
   .message-in {
     animation: message-in 0.4s cubic-bezier(0.23, 1, 0.32, 1) both;
   }
+  .word-in {
+    animation: word-in 0.35s ease-out;
+  }
   .message-sent {
     animation: message-sent 0.45s var(--spring) both;
     transform-origin: 100% 100%;
@@ -402,6 +405,11 @@
   from {
     opacity: 0;
     transform: translateY(12px);
+  }
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
   }
 }
 @keyframes message-sent {

@@ -99,6 +99,64 @@ export type FormField = {
   optional: boolean
 }
 
+export type ServiceItem = {
+  title: string
+  ref: string
+  url: string
+  status: string
+  mood: "good" | "bad" | "busy" | "quiet"
+  amount: string
+  text: string
+  code: string
+  facts: { label: string; value: string }[]
+  image: string
+  buttons: {
+    label: string
+    /** Without one, the press goes to the bot as a message. */
+    tool: string
+    args: Record<string, unknown>
+    /** Whether it changes something, so that you are asked first. */
+    asks: boolean
+    then: string
+  }[]
+}
+export type MailThread = {
+  id: string
+  group: "reply" | "read" | "later"
+  note: string
+  name: string
+  address: string
+  subject: string
+  snippet: string
+  date: string
+  url: string
+  count: number
+  unread: boolean
+}
+export type DayEvent = Span & {
+  id: string
+  title: string
+  where: string
+  url: string
+  /** The video call. */
+  join: string
+  people: number
+  /** What you answered to an invitation. Empty when it is not one. */
+  reply: "" | "needsAction" | "accepted" | "declined" | "tentative"
+  /** Stands for every time it repeats, so it cannot be answered here. */
+  series: boolean
+  busy: boolean
+}
+export type Task = {
+  id: string
+  title: string
+  day: string
+  time: string
+  /** 1 is the most important, 4 is none. */
+  priority: number
+  recurring: boolean
+}
+
 export type CardOf<Kind extends CardPart["kind"]> = Extract<
   CardPart,
   { kind: Kind }
@@ -175,6 +233,51 @@ export type CardPart =
       { sources: { title: string; url: string; summary: string }[] }
     >
   | Card<"map", { places: Place[] }>
+  | Card<
+      "pull",
+      {
+        repo: string
+        number: number
+        url: string
+        author: string
+        status: "open" | "closed" | "merged"
+        draft: boolean
+        /** What GitHub says about merging it: clean, dirty, blocked, behind, unstable or unknown. */
+        merge: string
+        head: string
+        base: string
+        added: number
+        removed: number
+        files: number
+        /** Null when they could not be read. */
+        checks:
+          | {
+              name: string
+              state: "failed" | "running" | "passed" | "skipped"
+              url: string
+            }[]
+          | null
+        reviews: { who: string; approved: boolean }[] | null
+        waiting: string[]
+      }
+    >
+  | Card<
+      "items",
+      {
+        service: string
+        connector: string
+        host: string
+        items: ServiceItem[]
+      },
+      { pressed: Record<string, { label: string; then: string }> }
+    >
+  | Card<"inbox", { threads: MailThread[] }, { done: string[] }>
+  | Card<"day", { date: string; events: DayEvent[] }>
+  | Card<
+      "tasks",
+      { date: string; tasks: Task[]; more: boolean },
+      { done: Record<string, "done" | "moved"> }
+    >
 
 export type Part =
   | { type: "text"; text: string }

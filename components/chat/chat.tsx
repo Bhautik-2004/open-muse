@@ -6,7 +6,13 @@ import {
   MonitorIcon,
   MoreHorizontalIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 import { BotDialog } from "@/components/bot-dialog"
 import { BotFace } from "@/components/bot-face"
@@ -130,10 +136,11 @@ export function Chat({
   }, [at, found, first, earlier, id, loadEarlier])
 
   // Follow new content unless the user has scrolled up to read.
-  useLayoutEffect(() => {
+  const follow = useCallback(() => {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [messages, approvals.length])
+  }, [])
+  useLayoutEffect(follow, [follow, messages, approvals.length])
 
   if (!conversation)
     return (
@@ -318,6 +325,7 @@ export function Chat({
                   }
                   after={messages[i - 1]}
                   later={messages.length - 1 - i}
+                  onGrow={follow}
                 />
               ))}
             </div>
