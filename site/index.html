@@ -436,6 +436,19 @@
         font-size: 15px;
         font-weight: 500;
       }
+      .box textarea {
+        display: block;
+        width: 100%;
+        height: 104px;
+        margin: 10px 0 12px;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--fill);
+        color: inherit;
+        font: inherit;
+        resize: none;
+      }
       .row {
         display: flex;
         flex-wrap: wrap;
@@ -517,6 +530,7 @@
         font-size: 1.125rem;
         max-width: 38em;
         color: var(--soft);
+        text-wrap: pretty;
       }
       img {
         display: block;
@@ -544,6 +558,29 @@
       }
       .pair h3 {
         margin-bottom: 6px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+        margin-top: 48px;
+        padding: 24px;
+        border-radius: 28px;
+        background: var(--panel);
+      }
+      .cards > div {
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      .cards img {
+        width: 100%;
+        border-radius: 20px;
+      }
+      .cards figcaption {
+        padding: 12px 6px 0;
+        font-size: 15px;
+        color: var(--soft);
       }
       .first {
         display: grid;
@@ -762,6 +799,10 @@
         }
       }
       @media (max-width: 900px) {
+        .cards {
+          grid-template-columns: minmax(0, 480px);
+          justify-content: center;
+        }
         .open header,
         .first,
         .setup,
@@ -836,7 +877,14 @@
         .perch .bot {
           width: 54px;
         }
+        .cards {
+          padding: 12px;
+        }
+        .box textarea {
+          font-size: 16px; /* smaller text makes iPhones zoom in */
+        }
         .who button {
+          flex-basis: 40%;
           justify-content: center;
         }
         .who .bot {
@@ -907,6 +955,7 @@
         Open Muse
       </a>
       <a href="#work">How it works</a>
+      <a href="#cards">Cards</a>
       <a href="#trust">Security</a>
       <a href="https://github.com/Bhautik-2004/open-muse">GitHub</a>
       <a class="button primary" href="#install">Install</a>
@@ -950,6 +999,10 @@
                   <svg class="bot coral" viewBox="0 0 40 40" aria-hidden="true"><use href="#miles" /></svg>
                   <span><b>Miles</b><small>Tracks a goal</small></span>
                 </button>
+                <button type="button" data-bot="iris" aria-pressed="false">
+                  <svg class="bot sky" viewBox="0 0 40 40" aria-hidden="true"><use href="#iris" /></svg>
+                  <span><b>Iris</b><small>Drafts an email</small></span>
+                </button>
                 <p>A scripted demo. Pick a bot and answer it.</p>
               </div>
               <!-- Replaced by the script below; this is what shows without it. -->
@@ -966,8 +1019,8 @@
         <div class="wrap">
           <h2>Watch a bot work, or take the mouse</h2>
           <p class="lead">
-            Your bots get a Linux desktop with Chromium and a shell. You can look on live and take control at any point.
-            Whatever a bot makes opens beside the chat, from web pages and tables to PDFs and code.
+            Your bots get a Linux desktop with Chromium and a shell. Look on live, zoom in to read, and click the picture
+            to take control. Whatever a bot makes opens beside the chat, from web pages and tables to PDFs and code.
           </p>
           <div class="shot" tabindex="0" role="group" aria-label="Screenshot">
             <picture>
@@ -997,6 +1050,103 @@
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="part" id="cards">
+        <div class="wrap">
+          <h2>Answers you can sort, edit and send</h2>
+          <p class="lead">
+            Ask for a table, a map or an email and it appears in the chat as a card. When you pick a time or tick off an
+            item, the bot hears about it.
+          </p>
+          <div class="cards">
+            <div>
+              <figure>
+                <picture>
+                  <source srcset="img/card-table-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-table-light.webp"
+                    width="896"
+                    height="878"
+                    loading="lazy"
+                    alt="A table of sign-ups. An empty age is marked Missing, and an age of 230 is marked Too high for an age."
+                  />
+                </picture>
+                <figcaption>Sort and search a table, or download it as CSV.</figcaption>
+              </figure>
+              <figure>
+                <picture>
+                  <source srcset="img/card-numbers-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-numbers-light.webp"
+                    width="896"
+                    height="396"
+                    loading="lazy"
+                    alt="Key numbers for a shop: 24,310 visitors, up 12%, and $184 ad spend, up 4%."
+                  />
+                </picture>
+                <figcaption>Get the figures that matter, and how they moved.</figcaption>
+              </figure>
+            </div>
+            <div>
+              <figure>
+                <picture>
+                  <source srcset="img/card-calendar-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-calendar-light.webp"
+                    width="896"
+                    height="752"
+                    loading="lazy"
+                    alt="A week in a calendar with five events and three free times."
+                  />
+                </picture>
+                <figcaption>Pick a free time and the bot gets your answer.</figcaption>
+              </figure>
+              <figure>
+                <picture>
+                  <source srcset="img/card-email-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-email-light.webp"
+                    width="896"
+                    height="780"
+                    loading="lazy"
+                    alt="An email draft to Sam with Send, Save draft and Copy buttons."
+                  />
+                </picture>
+                <figcaption>Change an email, then send it from your own Gmail.</figcaption>
+              </figure>
+            </div>
+            <div>
+              <figure>
+                <picture>
+                  <source srcset="img/card-map-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-map-light.webp"
+                    width="896"
+                    height="954"
+                    loading="lazy"
+                    alt="A map of Ahmedabad with three numbered places."
+                  />
+                </picture>
+                <figcaption>See the places you asked about on a map.</figcaption>
+              </figure>
+              <figure>
+                <picture>
+                  <source srcset="img/card-edit-dark.webp" media="(prefers-color-scheme: dark)" />
+                  <img
+                    src="img/card-edit-light.webp"
+                    width="896"
+                    height="396"
+                    loading="lazy"
+                    alt="A sentence with removed words struck out and the new word in green, with Accept and Reject buttons."
+                  />
+                </picture>
+                <figcaption>Accept an edit to a file, and undo it if you change your mind.</figcaption>
+              </figure>
+            </div>
+          </div>
+          <p class="lead">Bots also make charts, forms, comparisons, checklists, picture grids and source lists.</p>
         </div>
       </section>
 
@@ -1058,7 +1208,7 @@
             </li>
             <li>
               <h3>Connectors</h3>
-              <p>Sign in to Notion, Linear, Todoist, Canva and others, or add any MCP server.</p>
+              <p>Sign in to Notion, Linear, Todoist, Canva and others, or add any MCP server. Gmail works with a Google Cloud project of your own.</p>
             </li>
             <li>
               <h3>Skills</h3>
@@ -1172,7 +1322,8 @@ docker compose up -d</code></pre>
               <summary>Where does my data go?</summary>
               <p>
                 Bots, chats and files stay on the machine you install it on. What a bot reads goes to the model you
-                picked, and its browser and connectors talk to the services you use them with.
+                picked, and its browser and connectors talk to the services you use them with. Map cards use OpenStreetMap,
+                which sees the places on them.
               </p>
             </details>
             <details>
@@ -1246,8 +1397,8 @@ docker compose up -d</code></pre>
       }
 
       // --- The demo chat -----------------------------------------------------
-      const COLORS = { otto: "amber", ada: "teal", miles: "coral" }
-      const NAMES = { otto: "Otto", ada: "Ada", miles: "Miles" }
+      const COLORS = { otto: "amber", ada: "teal", miles: "coral", iris: "sky" }
+      const NAMES = { otto: "Otto", ada: "Ada", miles: "Miles", iris: "Iris" }
       const chat = $("#chat")
       let current = "otto"
       let take = 0 // a newer scene makes the older one stop
@@ -1380,6 +1531,33 @@ docker compose up -d</code></pre>
             async ({ think }) => {
               if (!(await think("Thinking…", 800))) return
               say("No problem. It stays on your goal as the next step.")
+              finish()
+            },
+          ])
+        },
+
+        async iris({ wait, think }) {
+          you("Ask Sam if we can move Monday's call to 15:00.")
+          if (!(await wait(500)) || !(await think("Drafting the email…", 1300))) return
+          const card = add(`<div class="box"><h3>Email draft</h3><p>To sam@example.com</p>
+            <textarea aria-label="Text of the email">Hi Sam,\nMy morning filled up. Could we move our call on Monday to 15:00?\nThanks!</textarea>
+            <div class="row"><button type="button" class="primary">Send</button><button type="button">Save draft</button></div></div>`)
+          const line = status("Waiting for you…", true)
+          const settle = () => {
+            line.remove()
+            $("textarea", card).readOnly = true
+          }
+          choices(card, [
+            async ({ think }) => {
+              settle()
+              if (!(await think("Sending…"))) return
+              say("It's sent, just as you left it. Tell me what Sam says and I'll plan your morning around it.")
+              finish()
+            },
+            async ({ think }) => {
+              settle()
+              if (!(await think("Saving…", 800))) return
+              say("It's in your Gmail drafts. Send it whenever you like.")
               finish()
             },
           ])
