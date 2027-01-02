@@ -1,8 +1,8 @@
 FROM node:24-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      bash ca-certificates chromium curl fonts-liberation fonts-noto-cjk fonts-noto-color-emoji git jq less openbox \
-      procps python3 python3-pip python3-venv ripgrep tini unzip x11-xserver-utils x11vnc xterm xvfb zip \
+      bash ca-certificates chromium curl fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core git jq less openbox \
+      procps python3 python3-pip python3-venv ripgrep tini unzip x11-xserver-utils x11vnc xclip xterm xvfb zip \
     && rm -rf /var/lib/apt/lists/*
 
 RUN --mount=type=cache,target=/root/.cache/pip python3 -m venv /opt/venv \
@@ -28,7 +28,7 @@ RUN useradd --create-home --uid 1101 --shell /bin/bash agent \
 
 COPY chromium-policy.json /etc/chromium/policies/managed/muse.json
 COPY . /opt/computer/
-RUN chmod 755 /opt/computer/entrypoint.sh /opt/computer/open-url \
+RUN chmod 755 /opt/computer/entrypoint.sh /opt/computer/open-url /opt/computer/chromium.sh \
     && ln -sf /opt/computer/open-url /usr/local/bin/xdg-open
 
 WORKDIR /workspace

@@ -2,6 +2,7 @@ import {
   BookOpenIcon,
   BrainIcon,
   CalendarClockIcon,
+  ChartColumnIcon,
   FileIcon,
   GlobeIcon,
   HandIcon,
@@ -46,6 +47,8 @@ export function describeTool(part: ToolPart): {
       return { icon: FileIcon, label: "Edited", target: text("path") }
     case "share_file":
       return { icon: FileIcon, label: "Shared", target: text("path") }
+    case "show_chart":
+      return { icon: ChartColumnIcon, label: "Drew", target: text("title") }
     case "read_page":
       return { icon: GlobeIcon, label: "Read", target: text("url") }
     case "browser_open":

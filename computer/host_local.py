@@ -103,6 +103,7 @@ async def open_browser(playwright, on_lost):
         try:
             context = await playwright.chromium.launch_persistent_context(
                 str(STATE / "browser"), channel=channel, headless=False, viewport={"width": 1280, "height": 720},
+                chromium_sandbox=True,  # off by default in Playwright, and here nothing else contains a bad page
             )  # fmt: skip
         except PlaywrightError as e:
             problems.append(str(e).split("\n")[0])

@@ -299,10 +299,26 @@ class Browser:
         context = await self.context()
         page = self.pages.get(bot)
         if not page or page.is_closed():
-            page = await context.new_page()
+            # The empty tab the browser starts with, before one more.
+            unused = (p for p in context.pages if p.url == "about:blank" and p not in self.pages.values())
+            page = next(unused, None) or await context.new_page()
             self.track(bot, page)
         await page.bring_to_front()
         return page
+
+    async def show(self) -> None:
+        """Puts the browser back in front of the user, whatever happened to its window."""
+        context = await self.context()
+        page = context.pages[-1] if context.pages else await context.new_page()
+        with contextlib.suppress(PlaywrightError):
+            session = await context.new_cdp_session(page)
+            window = await session.send("Browser.getWindowForTarget")
+            states = ["normal"] if window["bounds"].get("windowState") == "minimized" else []
+            for state in states if host.LOCAL else [*states, "maximized"]:
+                bounds = {"windowId": window["windowId"], "bounds": {"windowState": state}}
+                await session.send("Browser.setWindowBounds", bounds)
+            await session.detach()
+        await page.bring_to_front()
 
     async def limit(self, sites: list[str] | None) -> None:
         """Turns requests to other sites away, including what a page loads in the background."""
@@ -579,6 +595,33 @@ async def browser_action(bot: str, action: str, request: Request):
 
 
 # --- desktop ---------------------------------------------------------------
+
+
+@app.post("/desktop/show")
+async def desktop_show(request: Request):
+    if (await request.json()).get("restart") and not host.LOCAL:
+        await host.stop_browser()
+        browser.lost()
+    try:
+        await asyncio.wait_for(browser.show(), 35)
+    except (PlaywrightError, TimeoutError):
+        raise HTTPException(422, "The browser does not answer. Try restarting it.") from None
+    return {"ok": True}
+
+
+@app.post("/desktop/clipboard")
+async def desktop_paste(request: Request):
+    if host.LOCAL:  # the user's own desktop, with a clipboard they can already use
+        raise HTTPException(404)
+    await host.set_clipboard((await request.json())["text"])
+    return {"ok": True}
+
+
+@app.get("/desktop/clipboard")
+async def desktop_copy():
+    if host.LOCAL:
+        raise HTTPException(404)
+    return {"text": await host.selected()}
 
 
 @app.websocket("/vnc")

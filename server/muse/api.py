@@ -936,6 +936,39 @@ async def set_control(body: ControlIn):
     runner.control.set(body.held)
 
 
+class ShowIn(BaseModel):
+    restart: bool = False
+
+
+def in_control() -> None:
+    if not runner.control.held:
+        raise HTTPException(409, "Take control first")
+
+
+@router.post("/computer/show")
+async def show_browser(body: ShowIn):
+    """Brings the browser back when its window is gone. A restart closes what bots have open, so it needs control."""
+    if body.restart:
+        in_control()
+    await computer.show_browser(body.restart)
+
+
+class ClipboardIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200_000)
+
+
+@router.post("/computer/clipboard")
+async def send_clipboard(body: ClipboardIn):
+    in_control()
+    await computer.set_clipboard(body.text)
+
+
+@router.get("/computer/clipboard")
+async def read_clipboard():
+    in_control()
+    return {"text": await computer.selected()}
+
+
 class RecordIn(BaseModel):
     bot_id: str
 

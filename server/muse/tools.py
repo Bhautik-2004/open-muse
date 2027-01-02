@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import computer, config, connectors, db, events, scheduler, security, sentinel, sites, vault
+from . import charts, computer, config, connectors, db, events, scheduler, security, sentinel, sites, vault
 
 if TYPE_CHECKING:
     from .runner import Run
@@ -201,6 +201,39 @@ async def share_file(run, path: str):
     await computer.read_file(full)
     run.add_part({"type": "file", "path": full, "name": posixpath.basename(full)})
     return "Shared with the user."
+
+
+@tool(
+    "show_chart",
+    "Draw a chart in the chat from numbers. Call it whenever the user asks for a chart, graph or plot, or when a trend "
+    "or comparison is clearer as a picture. It is shown at once, so do not repeat the numbers or write chart code.",
+    {
+        "kind": s("bar compares things, line shows change over time, pie shows parts of a whole.", enum=charts.KINDS),
+        "title": s("What it shows, in a few words."),
+        "labels": {"type": "array", "items": {"type": "string"}, "description": 'For example ["Jan", "Feb"].'},
+        "series": {
+            "type": "array",
+            "description": 'Like [{"name": "Sales", "values": [120, 180]}]. One value per label, null if missing.',
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": s("What the values are."),
+                    "values": {"type": "array", "items": {"type": ["number", "null"]}},
+                },
+                "required": ["name", "values"],
+            },
+        },
+    },
+    {"unit": s("Such as $, % or kg.")},
+    solo_only=True,
+)
+async def show_chart(run, kind: str, title: str, labels: list, series: list, unit: str = ""):
+    try:
+        chart = charts.build(kind, title, labels, series, unit)
+    except charts.ChartError as e:
+        raise ToolError(str(e)) from None
+    run.add_part(chart)
+    return f"Shown to the user.{charts.advice(chart)}"
 
 
 # --- browser ----------------------------------------------------------------

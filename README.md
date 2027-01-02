@@ -80,6 +80,7 @@ updates, backups and common problems.
 - **Limits.** See how many tokens each bot uses, set a daily limit, and choose which sites bots may reach.
 - **Group chats and helpers.** Two to six bots can work together with @mentions, and a bot can split work into up to
   five parallel tasks.
+- **Charts.** Ask for one and it is drawn in the chat: bars, lines or a pie, with a table of the numbers behind it.
 - **File previews.** Open what a bot made beside the chat: web pages, Markdown, Mermaid diagrams, tables, PDFs, images
   and code.
 - **Notifications.** In the browser, or pushed to a URL such as an [ntfy](https://ntfy.sh) topic.

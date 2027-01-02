@@ -58,10 +58,70 @@ def kill(proc) -> None:
 async def open_login(engine: str, argv: list[str]) -> None:
     script = f"{' '.join(argv)}; echo; read -n1 -rp 'Press any key to close this window.'"
     proc = await start(
-        "engine", ["xterm", "-title", f"Sign in: {engine}", "-geometry", "110x30+60+60", "-e", "bash", "-c", script],
+        "engine", [
+            "xterm", "-title", f"Sign in: {engine}", "-geometry", "100x30+60+40", "-fa", "Liberation Mono", "-fs", "13",
+            "-xrm", "XTerm*VT100.translations: #override Ctrl <Key>V: insert-selection(CLIPBOARD)",
+            "-e", "bash", "-c", script,
+        ],
         env={"BROWSER": "/opt/computer/open-url"}, cwd="/home/engine",
     )  # fmt: skip
     asyncio.create_task(proc.wait())
+
+
+_pasting = None
+
+
+async def set_clipboard(text: str) -> None:
+    """Holds the text for a short while only, because it can be a password and bots share this desktop."""
+    global _pasting
+    if _pasting:
+        kill(_pasting)
+    proc = _pasting = await start(
+        "agent", ["xclip", "-quiet", "-selection", "clipboard"], cwd="/", stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+    )  # fmt: skip
+    proc.stdin.write(text.encode())
+    proc.stdin.close()
+    await asyncio.sleep(0.15)  # until it owns the clipboard
+
+    async def expire():
+        with contextlib.suppress(TimeoutError):
+            return await asyncio.wait_for(proc.wait(), 20)
+        kill(proc)
+        await proc.wait()
+
+    task = asyncio.create_task(expire())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+_tasks: set[asyncio.Task] = set()
+
+
+async def selected() -> str:
+    """What is marked on the desktop, or else what was copied there."""
+    for which in ("primary", "clipboard"):
+        proc = await start(
+            "agent", ["xclip", "-o", "-selection", which, "-target", "UTF8_STRING"], cwd="/",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 3)
+        except TimeoutError:
+            kill(proc)
+            continue
+        if out.strip():
+            return out[:200_000].decode(errors="replace")
+    return ""
+
+
+async def stop_browser() -> None:
+    """entrypoint.sh starts it again."""
+    for sign, wait in (("-TERM", 4), ("-KILL", 1)):
+        proc = await start("agent", ["pkill", sign, "chromium"], cwd="/")
+        if await proc.wait():
+            return
+        await asyncio.sleep(wait)
 
 
 async def open_browser(playwright, on_lost):

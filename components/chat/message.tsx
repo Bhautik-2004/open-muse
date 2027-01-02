@@ -16,6 +16,7 @@ import { memo, useContext, useState } from "react"
 
 import { BotFace } from "@/components/bot-face"
 import { GoalCard, IdeaCard } from "@/components/chat/cards"
+import { Chart } from "@/components/chat/chart"
 import { Helpers } from "@/components/chat/helpers"
 import { Markdown } from "@/components/chat/markdown"
 import { LiveStatus } from "@/components/chat/status"
@@ -44,6 +45,7 @@ function group(parts: Part[]): Block[] {
       // Shown as the plan, the goal, the suggestion and the reaction themselves.
       if (["update_plan", "save_goal", "suggest", "react"].includes(part.name))
         continue
+      if (part.name === "show_chart" && part.status === "done") continue
       if (part.name === "delegate") {
         blocks.push({ kind: "helpers", part })
         continue
@@ -448,6 +450,8 @@ function PartView({ part }: { part: Exclude<Part, ToolPart> }) {
       )
     case "file":
       return <FileCard path={part.path} name={part.name} image={part.image} />
+    case "chart":
+      return <Chart chart={part} />
     case "plan":
       return (
         <ol className="w-full max-w-md space-y-2 rounded-3xl bg-card p-3 text-sm">

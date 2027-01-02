@@ -10,7 +10,7 @@ export type Service = {
 const google = (api: string, scopes: string): Service["setup"] => ({
   link: "https://console.cloud.google.com/auth/clients",
   steps: [
-    `In a Google Cloud project, turn on the ${api} API and the ${api} MCP API.`,
+    `In a Google Cloud project, turn on both the ${api} API and the ${api} MCP API. They are separate.`,
     "Set up the consent screen, and add your own address as a test user.",
     `Under Data Access, add these scopes: ${scopes}.`,
     "Create a client of type “Web application” with the redirect address below.",
@@ -87,7 +87,7 @@ export const SERVICES: Service[] = [
   {
     name: "Gmail",
     url: "https://gmailmcp.googleapis.com/mcp/v1",
-    about: "Read mail and write drafts",
+    about: "Read mail, write drafts and send",
     setup: google("Gmail", "gmail.readonly, gmail.compose"),
   },
   {

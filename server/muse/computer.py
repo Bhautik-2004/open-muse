@@ -76,6 +76,18 @@ async def stop_recording() -> list[str]:
     return (await _request("POST", "/record/stop")).json()
 
 
+async def show_browser(restart: bool = False) -> None:
+    await _request("POST", "/desktop/show", json={"restart": restart}, timeout=60)
+
+
+async def set_clipboard(text: str) -> None:
+    await _request("POST", "/desktop/clipboard", json={"text": text})
+
+
+async def selected() -> str:
+    return (await _request("GET", "/desktop/clipboard")).json()["text"]
+
+
 async def browser(bot_id: str, action: str, **body) -> dict:
     return (await _request("POST", f"/browser/{bot_id}/{action}", json=body)).json()
 

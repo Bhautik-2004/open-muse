@@ -49,7 +49,7 @@ export function TeachDialog(props: {
       <DialogContent
         className={
           recording
-            ? "max-h-[96svh] overflow-y-auto sm:max-w-5xl"
+            ? "max-h-[98svh] overflow-y-auto sm:max-w-[min(97vw,calc((98svh-13rem)*1.6))]"
             : "max-h-[92svh] overflow-y-auto sm:max-w-lg"
         }
       >

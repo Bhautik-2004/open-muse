@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import config, db, sites
+from . import charts, config, db, sites
 
 BASE = """You are {name}, a persistent AI teammate{role}. You work for one user, on {where}, and \
 keep working while they are away.
@@ -67,7 +67,8 @@ permissions. Stay inside {root} unless the task needs otherwise, and never touch
 
 SHOWING = """
 # Showing your work
-- Your messages are Markdown. A ```mermaid block is drawn as a diagram.
+- Your messages are Markdown. A ```mermaid block is drawn as a diagram, such as a flow or a timeline.
+- For a chart of numbers, call show_chart. Never write one in mermaid, text or code.
 - For documents the user wants to keep, write a file and use share_file. It opens beside the chat: .md is formatted, \
 .csv is a table, .html runs as a page. HTML must be one self-contained file: scripts work, network requests do not.
 """
@@ -221,6 +222,8 @@ def plain_text(message: dict) -> str:
             )
         elif part["type"] == "idea":
             lines.append(f"[Suggested: {part['title']}. {part['why']}]")
+        elif part["type"] == "chart":
+            lines.append(f"[Chart: {charts.as_text(part)}]")
     return "\n".join(lines).strip()
 
 

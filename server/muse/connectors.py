@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import shlex
+from urllib.parse import urlsplit
 
 from mcp import Client, StdioServerParameters, stdio_client
 from mcp.client.oauth import AuthorizationRequiredError, OAuthError
@@ -44,6 +45,24 @@ def public(row: dict) -> dict:
     }
 
 
+def refusal(url: str, status: int, body: bytes) -> str:
+    """Why a service turned a request away, which the MCP client leaves out of its errors."""
+    try:
+        error = json.loads(body).get("error")
+        said = error.get("message") if isinstance(error, dict) else error
+    except (ValueError, AttributeError):
+        said = None
+    if isinstance(said, str) and said.strip():
+        return f"{said.strip()[:260]} ({status})"
+    if status == 403 and (urlsplit(url).hostname or "").endswith("mcp.googleapis.com"):
+        # Google answers as if all were well, apart from the status.
+        return (
+            "Google refused this. Turn on this service’s MCP API in your Google Cloud project, "
+            "which is separate from its normal API. Wait a few minutes, then switch this off and on."
+        )
+    return f"The server refused the request ({status})."
+
+
 class Connection:
     """Owns one MCP session inside one task, because its context managers must not cross tasks."""
 
@@ -53,6 +72,7 @@ class Connection:
         self.status, self.error = "connecting", ""
         self.tools: list[dict] = []
         self.client: Client | None = None
+        self.refused = ""
         self.challenge = None  # what the service wants the next sign-in to include
         self.stopping = asyncio.Event()
         self.settled = asyncio.Event()
@@ -64,9 +84,15 @@ class Connection:
             own_key = any(name.lower() == "authorization" for name in headers)
             auth = None if own_key else oauth.auth(self.id, self.config["url"])
             http = create_mcp_http_client(headers=headers, auth=auth)
+            http.event_hooks["response"].append(self._note_refusal)
             return streamable_http_client(self.config["url"], http_client=http)
         argv = shlex.split(self.config["command"])
         return stdio_client(StdioServerParameters(command=argv[0], args=argv[1:], env=self.config.get("env") or None))
+
+    async def _note_refusal(self, response) -> None:
+        # 404 and 405 are how a server says it does without an optional part of the protocol.
+        if response.status_code >= 400 and response.status_code not in (401, 404, 405):
+            self.refused = refusal(self.config["url"], response.status_code, await response.aread())
 
     def _needs_sign_in(self, error: AuthorizationRequiredError | None = None) -> None:
         self.status, self.error = "sign_in", ""
@@ -103,7 +129,7 @@ class Connection:
                 self._needs_sign_in(e)
             else:
                 log.warning("connector %s failed: %s", self.name, e)
-                self.status, self.error = "error", str(e)[:300] or type(e).__name__
+                self.status, self.error = "error", self.refused or str(e)[:300] or type(e).__name__
         finally:
             self.client = None
             self.settled.set()

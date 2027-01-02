@@ -17,7 +17,7 @@ import time
 
 import httpx
 
-from . import computer, db, events, prompts, runner, security
+from . import charts, computer, db, events, prompts, runner, security
 
 log = logging.getLogger(__name__)
 API = os.environ.get("MUSE_TELEGRAM_URL", "https://api.telegram.org").rstrip("/")
@@ -418,6 +418,7 @@ async def _reply(message: dict) -> None:
     after = max((i for i, p in enumerate(message["parts"]) if p["type"] == "tool"), default=-1)
     said = [p["text"] for p in message["parts"][after + 1 :] if p["type"] in ("text", "error")]
     said += [f"💡 {p['title']}\n{p['why']}" for p in message["parts"] if p["type"] == "idea"]
+    said += [f"📊 {charts.as_text(p)}" for p in message["parts"] if p["type"] == "chart"]
     text = "\n\n".join(filter(None, map(str.strip, said)))
     if text:
         await send(f"**{bot['name']}**{_title(conversation)}\n\n{text}", conversation["id"])

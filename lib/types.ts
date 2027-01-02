@@ -61,6 +61,16 @@ export type Helper = {
   approval?: string
 }
 
+export type ChartPart = {
+  type: "chart"
+  kind: "bar" | "line" | "pie"
+  title: string
+  labels: string[]
+  /** One value per label, null where there is none. */
+  series: { name: string; values: (number | null)[] }[]
+  unit: string
+}
+
 export type Part =
   | { type: "text"; text: string }
   | { type: "error"; text: string }
@@ -74,6 +84,7 @@ export type Part =
   | { type: "checkin" }
   | { type: "idea"; id: string; title: string; why: string }
   | { type: "goal"; id: string; title: string }
+  | ChartPart
   | {
       type: "plan"
       steps: { step: string; status: "pending" | "active" | "done" }[]

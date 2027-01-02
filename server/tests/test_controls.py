@@ -2,9 +2,10 @@
 
 import time
 
+import httpx
 from test_app import finished, make, pending, say, shell, text_of
 
-from muse import config, db, initiative, prompts, runner, scheduler, security, spending
+from muse import computer, config, db, initiative, prompts, runner, scheduler, security, spending
 
 
 async def test_resend_replaces_what_followed(api, llm, until):
@@ -154,3 +155,30 @@ async def test_teaching_hands_over_what_was_shown(api, llm, until):
     [m] = db.query("SELECT * FROM messages WHERE role = 'user'")
     assert '2. Click "Export"' in prompts.plain_text(m) and "Click" not in prompts.request_text(m)
     assert chat["title"] == "Learn: Export the report"
+
+
+async def test_computer_helpers_need_control(api, monkeypatch):
+    calls = []
+
+    async def request(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("json")))
+        return httpx.Response(200, json={"text": "marked"})
+
+    monkeypatch.setattr(computer, "_request", request)
+    runner.control.set(False)
+    assert (await api.post("/api/computer/show", json={})).status_code == 200  # only puts the window in front
+    for refused in (
+        await api.post("/api/computer/show", json={"restart": True}),
+        await api.post("/api/computer/clipboard", json={"text": "x"}),
+        await api.get("/api/computer/clipboard"),
+    ):
+        assert refused.status_code == 409
+    assert calls == [("POST", "/desktop/show", {"restart": False})]
+    runner.control.set(True)
+    try:
+        assert (await api.post("/api/computer/clipboard", json={"text": "नमस्ते 👋"})).status_code == 200
+        assert (await api.get("/api/computer/clipboard")).json() == {"text": "marked"}
+        assert (await api.post("/api/computer/show", json={"restart": True})).status_code == 200
+    finally:
+        runner.control.set(False)
+    assert calls[1] == ("POST", "/desktop/clipboard", {"text": "नमस्ते 👋"})

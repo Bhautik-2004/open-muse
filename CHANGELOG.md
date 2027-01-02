@@ -2,6 +2,19 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## [Unreleased]
+
+- **Charts in the chat:** bots give the numbers and Open Muse draws a bar, line or pie chart, with values on hover and a
+  table view. Smaller models no longer have to write chart code.
+- **A computer you can read and click:** fill the window with it, zoom in, and click the picture to take control.
+- Paste into the computer in one press, in any language. Type from a phone, and copy marked text back.
+- **Bring the browser back** or restart it from the computer's menu. Its window can no longer be minimized out of reach.
+- The computer can show Indian languages, Arabic, Thai and many other scripts.
+- Fixed: without Docker, the bots' browser ran with Chrome's security sandbox turned off.
+- A connector that fails to connect now says why, such as a Google MCP API that is not turned on.
+- Fixed: signing in to Codex on the computer failed with "A required parameter is missing".
+- Fixed: pop-up windows had no way to be closed, and the whole page could shift up by a few pixels.
+
 ## [0.3.0] - 2027-01-02
 
 - **A new look:** the sidebar, the chat and a bot's profile are panels on one canvas, in light and dark.

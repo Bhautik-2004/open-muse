@@ -94,7 +94,7 @@ function Shell() {
   )
 
   return (
-    <div className="flex h-svh overflow-hidden bg-background md:gap-4 md:p-3">
+    <div className="flex h-svh overflow-clip bg-background md:gap-4 md:p-3">
       <aside
         className={cn(
           "hidden shrink-0 overflow-hidden rounded-4xl border border-sidebar-border bg-sidebar shadow-float transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none md:block",
