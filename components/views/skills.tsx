@@ -3,6 +3,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
+import { TeachDialog } from "@/components/teach-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -27,6 +28,8 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
   const skills = useStore((s) => s.skills)
   const [editing, setEditing] = useState<Draft | null>(null)
   const [adding, setAdding] = useState("")
+  const [teaching, setTeaching] = useState(false)
+  const hasBots = useStore((s) => s.bots.length > 0)
   const shelf = PRESETS.map(({ group, skills: presets }) => ({
     group,
     presets: presets.filter((p) => !skills.some((s) => s.name === p.name)),
@@ -41,6 +44,13 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
     <>
       <ViewHeader title="Skills" menu={menu}>
         <Button
+          variant="outline"
+          disabled={!hasBots}
+          onClick={() => setTeaching(true)}
+        >
+          Show a bot how
+        </Button>
+        <Button
           onClick={() => setEditing({ name: "", description: "", body: "" })}
         >
           New skill
@@ -49,7 +59,8 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
       <ViewBody>
         <p className="max-w-prose text-sm text-muted-foreground">
           A skill is a written process any bot can follow. After a task goes
-          well, tell the bot to save it as a skill and review what it wrote.
+          well, tell the bot to save it as a skill and review what it wrote. Or
+          show a bot once how you do it.
         </p>
         <ul className={cn(LIST, "mt-4")}>
           {skills.map((s) => (
@@ -113,6 +124,7 @@ export function SkillsView({ menu }: { menu: React.ReactNode }) {
           </section>
         )}
       </ViewBody>
+      <TeachDialog open={teaching} onOpenChange={setTeaching} />
       <Dialog
         open={!!editing}
         onOpenChange={(open) => !open && setEditing(null)}

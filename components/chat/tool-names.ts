@@ -5,6 +5,7 @@ import {
   FileIcon,
   GlobeIcon,
   HandIcon,
+  KeyRoundIcon,
   type LucideIcon,
   PlugIcon,
   TargetIcon,
@@ -57,6 +58,12 @@ export function describeTool(part: ToolPart): {
       return { icon: GlobeIcon, label: "Chose", target: text("option") }
     case "browser_upload":
       return { icon: GlobeIcon, label: "Uploaded", target: text("path") }
+    case "fill_login":
+      return {
+        icon: KeyRoundIcon,
+        label: part.status === "done" ? "Filled in" : "Fill in",
+        target: `login ${text("login")}`,
+      }
     case "request_takeover":
       return {
         icon: HandIcon,

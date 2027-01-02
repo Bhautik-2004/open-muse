@@ -64,8 +64,16 @@ async def delete_file(path: str) -> None:
     await _request("DELETE", "/fs/file", params={"path": path})
 
 
-async def read_page(url: str) -> dict:
-    return (await _request("POST", "/web/read", json={"url": url}, timeout=50)).json()
+async def read_page(url: str, sites: list[str] | None = None) -> dict:
+    return (await _request("POST", "/web/read", json={"url": url, "sites": sites}, timeout=50)).json()
+
+
+async def start_recording(bot_id: str) -> None:
+    await _request("POST", "/record/start", json={"bot": bot_id})
+
+
+async def stop_recording() -> list[str]:
+    return (await _request("POST", "/record/stop")).json()
 
 
 async def browser(bot_id: str, action: str, **body) -> dict:

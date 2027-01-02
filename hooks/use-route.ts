@@ -33,14 +33,15 @@ function subscribe(listener: () => void) {
 }
 
 /** The UI is one static page, so views live in the hash: #/c/<id>, #/routines, #/settings, ... */
-export function useRoute(): { view: string; id: string } {
+export function useRoute(): { view: string; id: string; at: string } {
   const hash = useSyncExternalStore(
     subscribe,
     () => current,
     () => ""
   )
-  const [view = "", id = ""] = hash.replace(/^#\/?/, "").split("/")
-  return { view, id }
+  // #/c/<chat>/<message> opens a chat at one message.
+  const [view = "", id = "", at = ""] = hash.replace(/^#\/?/, "").split("/")
+  return { view, id, at }
 }
 
 export function go(path: string) {

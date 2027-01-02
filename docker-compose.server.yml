@@ -5,7 +5,7 @@
 #   MUSE_PORT            8000       the port you open in the browser
 #   MUSE_BIND            0.0.0.0    the IP address to listen on; 127.0.0.1 when a proxy runs on the same machine
 #   MUSE_SECURE_COOKIES             1 when you serve it over HTTPS
-#   MUSE_VERSION         latest     for example 0.2.0, to stay on one version
+#   MUSE_VERSION         latest     for example 0.3.0, to stay on one version
 #   COMPUTER_MEMORY      4g         memory limit of the bots' computer
 #
 # See docs/INSTALL.md. The volumes are the same ones the other compose files use.

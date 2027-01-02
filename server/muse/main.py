@@ -3,8 +3,6 @@
 import asyncio
 import contextlib
 import logging
-import os
-import time
 from contextlib import asynccontextmanager
 
 import websockets
@@ -12,7 +10,21 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import api, computer, config, connectors, db, mcp_endpoint, oauth, runner, scheduler, security
+from . import (
+    api,
+    computer,
+    config,
+    connectors,
+    db,
+    mcp_endpoint,
+    oauth,
+    proxy,
+    runner,
+    scheduler,
+    security,
+    sources,
+    telegram,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -21,13 +33,19 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 @asynccontextmanager
 async def lifespan(_):
     db.connect()
-    if (password := os.environ.get("MUSE_PASSWORD")) and not security.check_password(password):
-        security.set_password(password)
+    if config.PASSWORD and not security.check_password(config.PASSWORD):
+        security.set_password(config.PASSWORD)
     runner.recover()
     await connectors.start_all()
-    clock = asyncio.create_task(scheduler.loop())
+    clocks = [asyncio.create_task(scheduler.loop()), asyncio.create_task(sources.loop())]
+    way_out = await proxy.start(config.PROXY_PORT) if config.PROXY_PORT else None
+    await telegram.start()
     yield
-    clock.cancel()
+    for clock in clocks:
+        clock.cancel()
+    if way_out:
+        way_out.close()
+    await telegram.stop()
     await runner.stop_all()
     await connectors.stop_all()
 
@@ -61,11 +79,13 @@ async def computer_error(_, exc):
     return JSONResponse({"detail": str(exc)}, 502)
 
 
+@app.exception_handler(security.TooMany)
+async def too_many(_, exc):
+    return JSONResponse({"detail": "Too many attempts. Wait a minute."}, 429)
+
+
 class PasswordIn(BaseModel):
     password: str = Field(min_length=1, max_length=500)
-
-
-failures: list[float] = []
 
 
 def sign_in(response: Response) -> None:
@@ -95,13 +115,24 @@ async def auth_setup(body: PasswordIn, response: Response):
 
 @app.post("/api/auth/login")
 async def auth_login(body: PasswordIn, response: Response):
-    now = time.time()
-    failures[:] = [t for t in failures if t > now - 60]
-    if len(failures) >= 10:
-        raise HTTPException(429, "Too many attempts. Wait a minute.")
-    if not await asyncio.to_thread(security.check_password, body.password):
-        failures.append(now)
+    if not await security.try_password(body.password):
         raise HTTPException(401, "That password is not right")
+    sign_in(response)
+
+
+class NewPasswordIn(BaseModel):
+    current: str = Field(max_length=500)
+    password: str = Field(min_length=8, max_length=500)
+
+
+@app.post("/api/password")
+async def change_password(body: NewPasswordIn, response: Response):
+    """Signs every other device out."""
+    if config.PASSWORD:
+        raise HTTPException(409, "The password is set by MUSE_PASSWORD. Change it there.")
+    if not await security.try_password(body.current):
+        raise HTTPException(403, "Your current password is not right")
+    security.set_password(body.password)
     sign_in(response)
 
 

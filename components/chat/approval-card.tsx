@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   GlobeIcon,
   HandIcon,
+  KeyRoundIcon,
   ShieldQuestionMarkIcon,
   TerminalIcon,
 } from "lucide-react"
@@ -128,7 +129,9 @@ function ApprovalCard({
       ? TerminalIcon
       : approval.tool.startsWith("browser")
         ? GlobeIcon
-        : ShieldQuestionMarkIcon
+        : approval.tool === "login"
+          ? KeyRoundIcon
+          : ShieldQuestionMarkIcon
 
   // The next request appears under the pointer, so a double click must not approve it unseen.
   const shownAt = useRef(0)

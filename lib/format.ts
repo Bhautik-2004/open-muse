@@ -124,3 +124,11 @@ export function duration(seconds: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
+
+/** 950, 12.3k, 4.56M */
+export function compact(n: number): string {
+  if (n < 1000) return String(n)
+  const [size, unit] = n < 999_950 ? [1000, "k"] : [1_000_000, "M"]
+  const digits = unit === "M" ? 2 : n < 99_950 ? 1 : 0
+  return `${Number((n / size).toFixed(digits))}${unit}`
+}

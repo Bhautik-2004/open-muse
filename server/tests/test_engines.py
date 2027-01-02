@@ -26,6 +26,9 @@ class Run:
         self.activity = activity
         self.activities.append(activity)
 
+    def spend(self, usage):
+        self.usage = usage
+
     def add_text(self, text):
         self.parts.append({"type": "text", "text": text})
 
@@ -35,6 +38,7 @@ def cli(monkeypatch):
     state = {"closed": False}
     monkeypatch.setattr(engines.prompts, "system_prompt", lambda *_: "")
     monkeypatch.setattr(engines.providers, "by_kind", lambda _: None)
+    monkeypatch.setattr(engines.spending, "check", lambda: None)
 
     def script(*items):
         async def engine_run(*_):

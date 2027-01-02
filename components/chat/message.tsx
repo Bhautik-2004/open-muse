@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   FileIcon,
   LoaderIcon,
+  PencilIcon,
   type LucideIcon,
 } from "lucide-react"
 import { memo, useContext, useState } from "react"
@@ -20,7 +21,8 @@ import { Markdown } from "@/components/chat/markdown"
 import { LiveStatus } from "@/components/chat/status"
 import { describeTool } from "@/components/chat/tool-names"
 import { Button } from "@/components/ui/button"
-import { attempt, fileUrl, imageUrl } from "@/lib/api"
+import { Textarea } from "@/components/ui/textarea"
+import { api, attempt, fileUrl, imageUrl } from "@/lib/api"
 import { fileLabel, OpenFile } from "@/lib/files"
 import { bubbles } from "@/lib/bubbles"
 import { clock, duration, moment } from "@/lib/format"
@@ -67,6 +69,7 @@ export const MessageView = memo(function MessageView({
   bot,
   last,
   after,
+  later,
 }: {
   message: Message
   bot?: Bot
@@ -74,6 +77,8 @@ export const MessageView = memo(function MessageView({
   last: boolean
   /** The message above this one. */
   after?: Message
+  /** How many messages follow. */
+  later: number
 }) {
   const skew = useStore((s) => s.skew)
   // Only what arrives while you watch moves; history is simply there.
@@ -85,7 +90,7 @@ export const MessageView = memo(function MessageView({
   const paused = !after || message.created - after.created > PAUSE
   const body =
     message.role === "user" ? (
-      <UserMessage message={message} fresh={fresh} />
+      <UserMessage message={message} fresh={fresh} later={later} />
     ) : message.role === "event" ? (
       <EventMessage message={message} />
     ) : (
@@ -101,7 +106,9 @@ export const MessageView = memo(function MessageView({
         </p>
       )}
       <div
+        id={`m-${message.id}`}
         className={cn(
+          "rounded-3xl",
           !paused && "empty:hidden",
           !paused && (after?.role === message.role ? "mt-2" : "mt-3")
         )}
@@ -215,30 +222,149 @@ function CopyReply({ message }: { message: Message }) {
   )
 }
 
-function UserMessage({ message, fresh }: { message: Message; fresh: boolean }) {
+function UserMessage({
+  message,
+  fresh,
+  later,
+}: {
+  message: Message
+  fresh: boolean
+  later: number
+}) {
+  const [editing, setEditing] = useState(false)
+  const via = message.parts.find((p) => p.type === "via")
+  if (editing)
+    return (
+      <EditMessage
+        message={message}
+        later={later}
+        onDone={() => setEditing(false)}
+      />
+    )
   return (
     <article
-      className={cn("flex flex-col items-end gap-1.5", fresh && "message-sent")}
-    >
-      {message.parts.map((part, i) =>
-        part.type === "text" ? (
-          <p
-            key={i}
-            className="max-w-[85%] rounded-3xl bg-card px-3 py-3 text-sm wrap-anywhere whitespace-pre-wrap sm:max-w-130"
-          >
-            {part.text}
-          </p>
-        ) : part.type === "file" ? (
-          <FileCard
-            key={i}
-            path={part.path}
-            name={part.name}
-            image={part.image}
-          />
-        ) : null
+      className={cn(
+        "group/sent flex flex-col items-end gap-1.5",
+        fresh && "message-sent"
       )}
+    >
+      <div className="flex max-w-full items-center justify-end gap-1">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Edit and send again"
+          title="Edit and send again"
+          className="shrink-0 text-muted-foreground group-hover/sent:opacity-100 focus-visible:opacity-100 pointer-fine:opacity-0"
+          onClick={() => setEditing(true)}
+        >
+          <PencilIcon />
+        </Button>
+        <div className="flex min-w-0 flex-col items-end gap-1.5 sm:max-w-130">
+          {message.parts.map((part, i) =>
+            part.type === "text" ? (
+              <p
+                key={i}
+                className="max-w-full rounded-3xl bg-card px-3 py-3 text-sm wrap-anywhere whitespace-pre-wrap"
+              >
+                {part.text}
+              </p>
+            ) : part.type === "file" ? (
+              <FileCard
+                key={i}
+                path={part.path}
+                name={part.name}
+                image={part.image}
+              />
+            ) : part.type === "data" ? (
+              <Data key={i} title={part.title} text={part.text} />
+            ) : null
+          )}
+        </div>
+      </div>
       <Reactions message={message} />
+      {via && (
+        <p className="pr-3 text-xs text-muted-foreground">from {via.name}</p>
+      )}
     </article>
+  )
+}
+
+function EditMessage({
+  message,
+  later,
+  onDone,
+}: {
+  message: Message
+  later: number
+  onDone: () => void
+}) {
+  const [text, setText] = useState(() =>
+    message.parts
+      .flatMap((p) => (p.type === "text" ? [p.text] : []))
+      .join("\n\n")
+  )
+  const [sending, setSending] = useState(false)
+  const files = message.parts.some((p) => p.type === "file")
+  const empty = !text.trim() && !files
+
+  async function send(event?: React.FormEvent) {
+    event?.preventDefault()
+    if (empty || sending) return
+    setSending(true)
+    const path = `/conversations/${message.conversation_id}/messages/${message.id}/resend`
+    const sent = await attempt(api(path, "POST", { text }).then(() => true))
+    setSending(false)
+    if (sent) onDone()
+  }
+
+  return (
+    <form
+      onSubmit={send}
+      className="ml-auto w-full rounded-3xl bg-card p-3 text-sm sm:max-w-130"
+    >
+      <Textarea
+        autoFocus
+        aria-label="Your message"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={(e) => e.target.setSelectionRange(text.length, text.length)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onDone()
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            void send()
+          }
+        }}
+        className="max-h-60 bg-muted"
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        <p className="min-w-40 flex-1 text-xs text-muted-foreground">
+          {later > 0
+            ? `Removes the ${later === 1 ? "message" : `${later} messages`} after it. What was already done stays done.`
+            : "Sends it again."}
+        </p>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={empty || sending}>
+          Send
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** What came from outside, kept apart from what you wrote. */
+function Data({ title, text }: { title: string; text: string }) {
+  return (
+    <details className="max-w-full rounded-3xl bg-card px-3 py-2.5 text-left text-sm sm:max-w-130">
+      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+        {title}
+      </summary>
+      <p className="mt-2 max-h-72 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
+        {text}
+      </p>
+    </details>
   )
 }
 
@@ -275,6 +401,7 @@ function EventMessage({ message }: { message: Message }) {
   const title =
     message.parts.find((p) => p.type === "routine")?.title ?? "Routine"
   const text = message.parts.find((p) => p.type === "text")?.text
+  const data = message.parts.find((p) => p.type === "data")
   return (
     <details className="text-center text-xs text-muted-foreground">
       <summary className="cursor-pointer list-none hover:text-foreground">
@@ -283,6 +410,14 @@ function EventMessage({ message }: { message: Message }) {
       <p className="mx-auto mt-2 max-w-md rounded-2xl bg-card p-3 text-left text-sm whitespace-pre-wrap">
         {text}
       </p>
+      {data && (
+        <div className="mx-auto mt-2 max-w-md rounded-2xl bg-card p-3 text-left text-sm">
+          <p className="text-xs font-medium">{data.title}</p>
+          <p className="mt-1 max-h-72 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
+            {data.text}
+          </p>
+        </div>
+      )}
     </details>
   )
 }

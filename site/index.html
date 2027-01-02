@@ -990,10 +990,10 @@
               </p>
             </div>
             <div>
-              <h3>You type the passwords</h3>
+              <h3>Passwords stay with you</h3>
               <p>
-                When a site wants a password, a code or a card number, the bot hands you the browser. It carries on when
-                you are done.
+                When a site wants a password, a code or a card number, the bot hands you the browser. Or save a login, and
+                Open Muse fills it in without showing it to the bot.
               </p>
             </div>
           </div>
@@ -1054,7 +1054,7 @@
           <ul class="more">
             <li>
               <h3>Routines</h3>
-              <p>Run a job on a schedule, once at a set time, or when a webhook is called.</p>
+              <p>Run a job on a schedule, when an email arrives, or when something happens on GitHub.</p>
             </li>
             <li>
               <h3>Connectors</h3>
@@ -1062,7 +1062,7 @@
             </li>
             <li>
               <h3>Skills</h3>
-              <p>Start from 15 written processes, or have a bot write one up after a job went well.</p>
+              <p>Start from 15 written processes, or do a task once in the bot's browser and have it write down the steps.</p>
             </li>
             <li>
               <h3>Memory</h3>
@@ -1081,8 +1081,8 @@
               <p>Bots keep track of what you are working towards and suggest a next step you can accept with one tap.</p>
             </li>
             <li>
-              <h3>Notifications</h3>
-              <p>Get them in the browser, or on your phone through a service such as ntfy.</p>
+              <h3>Telegram</h3>
+              <p>Write to your bots from your phone, get their answers, and allow or deny what they ask.</p>
             </li>
           </ul>
         </div>
@@ -1098,7 +1098,7 @@
               <ul>
                 <li>Bots cannot read your API keys, engine sign-ins or connector credentials.</li>
                 <li>The approval check runs outside the bots' computer, where they cannot switch it off.</li>
-                <li>Fields that look like passwords, one-time codes or card details are refused at every setting.</li>
+                <li>Bots cannot type into fields that look like passwords, one-time codes or card details.</li>
                 <li>It listens on localhost unless you choose the server setup, which requires a password.</li>
               </ul>
             </div>
@@ -1106,7 +1106,7 @@
               <h3>What to watch for</h3>
               <ul>
                 <li>All bots share one computer, including its files and signed-in websites.</li>
-                <li>Outgoing traffic is not filtered, and the computer can reach your local network.</li>
+                <li>By default the computer can reach any site and your local network. You can close both.</li>
                 <li>Auto review relies on a model's judgment, and that can be wrong.</li>
                 <li>Without Docker there is no sandbox. Bots act on your computer as you.</li>
               </ul>

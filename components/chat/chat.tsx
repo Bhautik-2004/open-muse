@@ -16,6 +16,8 @@ import { MessageView } from "@/components/chat/message"
 import { FileView } from "@/components/panel/file-view"
 import { Panel, type PanelTab } from "@/components/panel/panel"
 import { DeleteChat } from "@/components/delete-chat"
+import { GroupDialog } from "@/components/group-dialog"
+import { RenameChat } from "@/components/rename-chat"
 import { startChat } from "@/components/sidebar"
 import { Button } from "@/components/ui/button"
 import { Surface } from "@/components/view-header"
@@ -44,7 +46,16 @@ const TABS = [
 /** On a wide screen the profile stays beside every chat until it is closed. */
 const wide = () => window.matchMedia("(min-width: 80rem)").matches
 
-export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
+export function Chat({
+  id,
+  at,
+  menu,
+}: {
+  id: string
+  /** The message to open it at, when it was found by searching. */
+  at?: string
+  menu: React.ReactNode
+}) {
   const conversation = useStore((s) => s.conversations.find((c) => c.id === id))
   const allBots = useStore((s) => s.bots)
   const messages = useStore((s) => s.messages[id])
@@ -60,6 +71,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
   const [file, setFile] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [renaming, setRenaming] = useState(false)
 
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -93,6 +105,29 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
       if (el) el.scrollTop = el.scrollHeight - below
     })
   }
+
+  // Go to the message that was searched for, which may be far back.
+  const shown = useRef<string>(undefined)
+  const found = !!at && !!messages?.some((m) => m.id === at)
+  const first = messages?.[0]?.id
+  useLayoutEffect(() => {
+    if (!at || shown.current === at || !first) return
+    pinned.current = false
+    if (!found) {
+      if (earlier) void loadEarlier(id)
+      return
+    }
+    shown.current = at
+    const target = document.getElementById(`m-${at}`)
+    target?.scrollIntoView({ block: "center" })
+    target?.animate(
+      [
+        { backgroundColor: "var(--accent)" },
+        { backgroundColor: "transparent" },
+      ],
+      { duration: 2500, easing: "ease-out" }
+    )
+  }, [at, found, first, earlier, id, loadEarlier])
 
   // Follow new content unless the user has scrolled up to read.
   useLayoutEffect(() => {
@@ -190,6 +225,11 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                 <MoreHorizontalIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
+                {!conversation.main && (
+                  <DropdownMenuItem onClick={() => setRenaming(true)}>
+                    {group ? "Edit group" : "Rename chat"}
+                  </DropdownMenuItem>
+                )}
                 {!group && (
                   <DropdownMenuItem onClick={() => setEditing(true)}>
                     Edit {lead?.name}
@@ -277,6 +317,7 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
                     messages[i + 1].bot_id !== m.bot_id
                   }
                   after={messages[i - 1]}
+                  later={messages.length - 1 - i}
                 />
               ))}
             </div>
@@ -353,6 +394,19 @@ export function Chat({ id, menu }: { id: string; menu: React.ReactNode }) {
               open={deleting}
               onOpenChange={setDeleting}
             />
+            {group ? (
+              <GroupDialog
+                group={conversation}
+                open={renaming}
+                onOpenChange={setRenaming}
+              />
+            ) : (
+              <RenameChat
+                chat={conversation}
+                open={renaming}
+                onOpenChange={setRenaming}
+              />
+            )}
             <BotDialog bot={lead} open={editing} onOpenChange={setEditing} />
           </>
         )}

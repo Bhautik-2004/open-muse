@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS connectors (
 CREATE TABLE IF NOT EXISTS cli_sessions (
   bot_id TEXT, conversation_id TEXT, engine TEXT, session_id TEXT, seen REAL,
   PRIMARY KEY (bot_id, conversation_id, engine));
+CREATE TABLE IF NOT EXISTS spending (
+  day TEXT, bot_id TEXT, input INTEGER, output INTEGER, PRIMARY KEY (day, bot_id));
+CREATE TABLE IF NOT EXISTS logins (
+  id TEXT PRIMARY KEY, name TEXT, url TEXT, username TEXT, password TEXT, totp TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS telegram_messages (id INTEGER PRIMARY KEY, conversation_id TEXT, approval_id TEXT);
 """
 
 # Columns added after 0.1.0, for databases made before them.
@@ -52,13 +57,14 @@ ADDED = {
     },
     "messages": {"reactions": "TEXT"},
     "conversations": {"main": "INTEGER DEFAULT 0", "recap": "TEXT DEFAULT ''", "recap_until": "REAL DEFAULT 0"},
+    "routines": {"source": "TEXT", "source_secret": "TEXT DEFAULT ''", "source_state": "TEXT"},
 }  # fmt: skip
 
-JSON_COLUMNS = {"parts", "bot_ids", "detail", "usage", "steps", "reactions"}
+JSON_COLUMNS = {"parts", "bot_ids", "detail", "usage", "steps", "reactions", "source", "source_state"}
 BOOL_COLUMNS = {"enabled", "vision", "main"}
 TABLES = {
     "providers", "bots", "conversations", "messages", "approvals", "rules",
-    "routines", "memories", "skills", "connectors", "goals", "ideas",
+    "routines", "memories", "skills", "connectors", "goals", "ideas", "logins",
 }  # fmt: skip
 
 _conn: sqlite3.Connection | None = None
@@ -74,8 +80,30 @@ def connect(path=None) -> None:
     _conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
     _conn.row_factory = sqlite3.Row
     _conn.execute("PRAGMA journal_mode=WAL")
+    _conn.create_function("folded", 1, lambda s: str(s).casefold(), deterministic=True)  # LIKE only folds ASCII
     _conn.executescript(SCHEMA)
     _migrate()
+
+
+def close() -> None:
+    global _conn
+    with _lock:
+        if _conn:
+            _conn.close()
+        _conn = None
+
+
+def snapshot(path) -> None:
+    """A consistent copy, taken while the database is in use. Sign-ins to Open Muse itself stay out of it."""
+    copy = sqlite3.connect(path)
+    try:
+        with _lock:
+            _conn.backup(copy)
+        copy.execute("DELETE FROM sessions")
+        copy.commit()
+        copy.execute("VACUUM")
+    finally:
+        copy.close()
 
 
 def _migrate() -> None:

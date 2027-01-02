@@ -8,7 +8,7 @@ import mock_llm
 import pytest
 import uvicorn
 
-from muse import computer, config, db, main, runner, security
+from muse import computer, config, db, main, runner, security, sites, vault
 
 
 @pytest.fixture(scope="session")
@@ -28,7 +28,9 @@ async def api(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
     monkeypatch.setattr(security, "_fernet", None)
-    main.failures.clear()
+    security._failures.clear()
+    vault.changed()
+    sites.blocked.clear()
     db.connect()
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test", headers={"X-Muse": "1"}) as client:

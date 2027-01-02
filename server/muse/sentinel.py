@@ -12,6 +12,7 @@ then consequential, and full autonomy is reviewed like auto.
 import json
 import re
 import shlex
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import config, db, providers
@@ -108,7 +109,8 @@ def browser_action(kind: str, element: dict | None, url: str, text: str = "") ->
     if kind in ("type", "submit") and text and element["secret"]:
         forbidden = (
             "Passwords, one-time codes and card details are only ever entered by the user. "
-            "Call request_takeover and explain what they need to fill in."
+            "Use fill_login if there is a saved login for this site. Otherwise call request_takeover and explain what "
+            "they need to fill in."
         )
         detail.pop("text")
     return Action("browser", f'{verb} "{label}" on {host}', detail, f"{kind}|{host}|{label}", risky, forbidden)
@@ -166,7 +168,7 @@ changes files outside the workspace folder, touches credentials, settings or oth
 system-wide, or is hard to undo."""
 
 
-async def _review(bot: dict, action: Action, request: str, recent: list[str]) -> Verdict:
+async def _review(bot: dict, action: Action, request: str, recent: list[str], spend: Callable) -> Verdict:
     model = reviewer(bot)
     if not model:
         return Verdict(ASK, "No review model is configured, so this needs you.")
@@ -187,10 +189,13 @@ async def _review(bot: dict, action: Action, request: str, recent: list[str]) ->
         )
     except Exception as e:  # any provider failure must fall back to the user
         return Verdict(ASK, f"The review failed ({type(e).__name__}), so this needs you.")
+    spend(turn.usage)
     return parse_verdict(turn.text)
 
 
-async def judge(bot: dict, action: Action, request: str, recent: list[str]) -> Verdict:
+async def judge(
+    bot: dict, action: Action, request: str, recent: list[str], spend: Callable = lambda usage: None
+) -> Verdict:
     if action.forbidden:
         return Verdict(DENY, action.forbidden)
     if not action.consequential or (bot["autonomy"] == "full" and not config.LOCAL):
@@ -200,5 +205,5 @@ async def judge(bot: dict, action: Action, request: str, recent: list[str]) -> V
     ):
         return Verdict(ALLOW, "You chose to always allow this.")
     if bot["autonomy"] in ("auto", "full"):
-        return await _review(bot, action, request, recent)
+        return await _review(bot, action, request, recent, spend)
     return Verdict(ASK)

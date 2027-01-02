@@ -81,7 +81,7 @@ internet. [HTTPS and connectors](#use-it-from-other-devices) are covered below.
 With [Git](https://git-scm.com/downloads):
 
 ```bash
-git clone --branch v0.2.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 ```
 
@@ -123,7 +123,7 @@ does, unless you stopped it.
 ### 2. Download and start it
 
 ```bash
-git clone --branch v0.2.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 npm install
 npm run dev:all
@@ -171,7 +171,7 @@ In Portainer, add it under the stack's **Environment variables** and update the 
 | `MUSE_BIND`           | `127.0.0.1` | The IP address it listens on. `0.0.0.0` in the server file. |
 | `MUSE_SECURE_COOKIES` |             | Set to `1` when you serve it over HTTPS.                    |
 | `COMPUTER_MEMORY`     | `4g`        | Memory limit of the bots' computer.                         |
-| `MUSE_VERSION`        | `latest`    | The version to run from Docker Hub, such as `0.2.0`.        |
+| `MUSE_VERSION`        | `latest`    | The version to run from Docker Hub, such as `0.3.0`.        |
 
 ## Use it from other devices
 
@@ -199,11 +199,40 @@ muse.example.com {
 
 Signing in to connectors only works at `http://localhost` or over HTTPS.
 
+## Write to your bots from Telegram
+
+This works without opening a port, because Open Muse asks Telegram for new messages.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the token.
+2. Paste it under **Settings → Telegram**.
+3. Open the link that appears and press **Start**. From then on it only listens to you.
+
+`/bots` lists your bots, `@Name` talks to another one, and `/stop` stops the one that is working.
+
+## Close the computer's network
+
+**Settings → Allowed sites** limits the browser. To limit everything on the bots' computer, commands included, close its
+network. It then only gets out through the server, which applies the list and refuses private addresses. You need
+Docker Compose 2.24.4 or newer, and Open Muse 0.3.0 or newer.
+
+Save [`docker-compose.locked.yml`](../docker-compose.locked.yml) next to `docker-compose.yml`, add these two lines to
+`.env`, and run `docker compose up -d`:
+
+```
+COMPOSE_PATH_SEPARATOR=:
+COMPOSE_FILE=docker-compose.yml:docker-compose.locked.yml
+```
+
+In Portainer, add `docker-compose.locked.yml` under **Additional paths** instead.
+
+Only HTTP and HTTPS pass, so Git over SSH stops working. With the list switched on, add the sites your tools download from
+too, such as `pypi.org` and `files.pythonhosted.org`. Claude Code, Codex and OpenCode can still reach their own services.
+
 ## Update
 
 [Make a backup](#back-up-and-restore) first, and read the [changelog](../CHANGELOG.md).
 
-**From Docker Hub:** this gets the newest release. To stay on one version, put `MUSE_VERSION=0.2.0` in `.env`.
+**From Docker Hub:** this gets the newest release. To stay on one version, put `MUSE_VERSION=0.3.0` in `.env`.
 
 ```bash
 docker compose pull
@@ -212,11 +241,11 @@ docker compose up -d
 
 **With Portainer:** open the stack, click **Pull and redeploy**, and turn on the option to re-pull the images.
 
-**Built yourself:** replace `v0.2.0` with the version you want.
+**Built yourself:** replace `v0.3.0` with the version you want.
 
 ```bash
 git fetch --tags
-git checkout v0.2.0
+git checkout v0.3.0
 docker compose up -d --build
 ```
 
@@ -227,7 +256,10 @@ line. To pin one, use `docker compose build --build-arg CLAUDE_VERSION=2.1.358 c
 
 ## Back up and restore
 
-This saves your bots, chats, keys and the bots' files in one archive. It contains the key that decrypts your saved
+**In the app:** **Settings → Backup** downloads your bots, chats, settings and saved credentials as one file, and restores
+it. It does not include the files your bots made. Anyone who has the file can read your saved keys and logins.
+
+**With Docker:** this saves your bots, chats, keys and the bots' files in one archive. It contains the key that decrypts your saved
 credentials, so store it somewhere safe. Engine and website sign-ins are not included; you sign in again after a restore.
 
 **macOS, Linux:**
@@ -281,6 +313,8 @@ Stop that, or with Docker set `MUSE_PORT=8080` in `.env`.
 **The build stops while downloading.** Run the same command again. It continues from the last finished step.
 
 **A container does not become healthy.** `docker compose logs --tail 50` shows why.
+
+**I want another password.** Change it under **Settings → Password**.
 
 **I forgot the password.** Set `MUSE_PASSWORD=your-new-password` in `.env` and run `docker compose up -d`. Remove the line
 once you are in.

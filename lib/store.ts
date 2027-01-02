@@ -38,7 +38,14 @@ const EMPTY: State = {
     timezone: "UTC",
     notify_url: "",
     sentinel: { provider_id: null, model: "" },
+    daily_tokens: 0,
+    sites: { only: false, hosts: [] },
+    blocked_sites: [],
+    closed_network: false,
+    password_from_env: false,
   },
+  logins: [],
+  telegram: { status: "off" },
   control: false,
   local: false,
   now: 0,
@@ -46,6 +53,7 @@ const EMPTY: State = {
 
 type ServerEvent =
   | { type: "message"; message: Message }
+  | { type: "removed"; conversation_id: string; ids: string[] }
   | { type: "approval"; approval: Approval }
   | { type: "changed"; what: string }
   | { type: "control"; held: boolean }
@@ -157,7 +165,17 @@ export const useStore = create<Store>((set, get) => ({
     source.onmessage = (raw) => {
       const event = JSON.parse(raw.data) as ServerEvent
       if (event.type === "message") applyMessage(event.message)
-      else if (event.type === "approval") {
+      else if (event.type === "removed") {
+        const { conversation_id: id, ids } = event
+        set((s) => ({
+          messages: s.messages[id]
+            ? {
+                ...s.messages,
+                [id]: s.messages[id].filter((m) => !ids.includes(m.id)),
+              }
+            : s.messages,
+        }))
+      } else if (event.type === "approval") {
         overtaken++
         set((s) => {
           const rest = s.approvals.filter((a) => a.id !== event.approval.id)

@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import datetime
 
-from . import db, engines, events, prompts, runner, scheduler
+from . import db, engines, events, prompts, runner, scheduler, spending
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +44,8 @@ def tick(now: float) -> None:
 
 def hold(bot: dict) -> str:
     """Why this is not the time to bother the user, if it is not."""
+    if spending.over():
+        return "Skipped: today's token limit is used up"
     chat = runner.main_chat(bot["id"])
     last = db.one(
         "SELECT created FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created DESC LIMIT 1",

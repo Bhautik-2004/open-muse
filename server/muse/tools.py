@@ -10,9 +10,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import computer, config, connectors, db, events, scheduler, sentinel
+from . import computer, config, connectors, db, events, scheduler, security, sentinel, sites, vault
 
 if TYPE_CHECKING:
     from .runner import Run
@@ -48,7 +49,7 @@ TOOLS: dict[str, Tool] = {}
 # A check-in happens while nobody is watching. It may look around, not start work or wait for an answer.
 NOT_IN_CHECKINS = {
     "delegate", "request_takeover", "update_plan", "save_skill", "create_routine", "delete_routine",
-    "react",
+    "react", "fill_login",
 }  # fmt: skip
 
 
@@ -76,11 +77,18 @@ def specs(run: "Run") -> list[dict]:
         and not (run.checkin and t.name in NOT_IN_CHECKINS)
         # Small models call whatever is on offer, so do not offer what cannot work.
         and not (t.name == "use_skill" and not db.one("SELECT 1 FROM skills LIMIT 1"))
+        and not (t.name == "fill_login" and not db.one("SELECT 1 FROM logins LIMIT 1"))
     ]
     return own + connectors.tools()
 
 
 async def call(run: "Run", name: str, args: dict) -> Result:
+    result = await _call(run, name, args)
+    result.text = vault.redact(result.text)
+    return result
+
+
+async def _call(run: "Run", name: str, args: dict) -> Result:
     if "_invalid" in args:
         return Result("The arguments were not a valid JSON object. Try again.", error=True)
     try:
@@ -219,7 +227,8 @@ PAGE_CHARS = 20_000
 async def read_page(run, url: str, start: int = 0):
     if not url.startswith(("http://", "https://")):
         raise ToolError("Only http and https URLs can be read.")
-    page = await computer.read_page(url)
+    check_site(url)
+    page = await computer.read_page(url, sites.listed())
     text, start = page["text"], max(0, int(start))
     end = start + PAGE_CHARS
     more = f"\n[{len(text) - end} more characters. Continue with start={end} only if you need them.]"
@@ -230,9 +239,21 @@ async def read_page(run, url: str, start: int = 0):
     return page_text({**page, "text": text[start:end]}) + more
 
 
+def check_site(url: str) -> None:
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        raise ToolError("That is not a valid URL.") from None
+    if not sites.allowed(host):
+        sites.note_blocked([host])
+        raise ToolError(f"{host} is not on the user's list of allowed sites. Only they can add it, in Settings.")
+
+
 async def browse(run: "Run", action: str, **body) -> dict:
     await run.wait_for_control()
-    return await computer.browser(run.bot["id"], action, **body)
+    page = await computer.browser(run.bot["id"], action, **body, sites=sites.listed())
+    sites.note_blocked(page.pop("blocked", None) or [])
+    return page
 
 
 async def gated(run: "Run", kind: str, where: dict, action: str, text: str = "", body: dict | None = None) -> str:
@@ -248,6 +269,7 @@ async def gated(run: "Run", kind: str, where: dict, action: str, text: str = "",
 async def browser_open(run, url: str):
     if not url.startswith(("http://", "https://")):
         raise ToolError("Only http and https URLs can be opened.")
+    check_site(url)
     return page_text(await browse(run, "open", url=url))
 
 
@@ -342,6 +364,47 @@ async def browser_upload(run, ref: str, path: str):
 async def request_takeover(run, reason: str):
     await run.ask_takeover(reason)
     return "The user is done.\n" + page_text(await browse(run, "snapshot"))
+
+
+@tool(
+    "fill_login",
+    "Fill a saved login into the page you have open. The values go straight into the fields and are never shown to "
+    "you. Open the sign-in page and take a snapshot first, then give the refs of the fields that are on it. Press the "
+    "sign-in button yourself afterwards. If the site asks for the password or a code on a second page, call it again.",
+    {"login": s("The name of the saved login.")},
+    {
+        "username_ref": s("Ref of the user name or email field."),
+        "password_ref": s("Ref of the password field."),
+        "code_ref": s("Ref of the one-time code field, if the login has one."),
+    },
+    solo_only=True,
+)
+async def fill_login(run, login: str, username_ref: str = "", password_ref: str = "", code_ref: str = ""):
+    row = db.one("SELECT * FROM logins WHERE name = ?", login)
+    if not row:
+        raise ToolError("There is no saved login with that name.")
+    if code_ref and not row["totp"]:
+        raise ToolError("This login has no one-time codes. Call request_takeover for that step.")
+    if not (username_ref or password_ref or code_ref):
+        raise ToolError("Give the ref of at least one field.")
+    host = vault.host(row)
+    await run.gate(
+        sentinel.Action(
+            "login", f"Sign in to {host} as {row['username'] or row['name']}", {"login": row["name"], "site": host},
+            row["id"], True,
+        )
+    )  # fmt: skip
+    row = db.get("logins", row["id"])  # it may have been changed or deleted while waiting
+    if not row or vault.host(row) != host:
+        raise ToolError("The user changed this login. Look at the list again.")
+    fields = [{"ref": username_ref, "kind": "username", "value": row["username"]}] if username_ref else []
+    if password_ref:
+        fields.append({"ref": password_ref, "kind": "password", "value": security.decrypt(row["password"])})
+    if code_ref:
+        fields.append({"ref": code_ref, "kind": "code", "value": vault.code(security.decrypt(row["totp"]))})
+    # The computer checks the address again in the moment it fills them in.
+    page = await browse(run, "fill_login", fields=fields, host=host, secure=row["url"].startswith("https:"))
+    return "Filled in.\n" + page_text(page)
 
 
 # --- memory and skills ------------------------------------------------------

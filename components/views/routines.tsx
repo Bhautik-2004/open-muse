@@ -5,6 +5,12 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { BotFace } from "@/components/bot-face"
+import {
+  BLANK,
+  describeSource,
+  EVENTS,
+  SourceFields,
+} from "@/components/routine-source"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -35,7 +41,7 @@ import { go } from "@/hooks/use-route"
 import { api, attempt } from "@/lib/api"
 import { dateTime, describeCron } from "@/lib/format"
 import { useStore } from "@/lib/store"
-import type { Routine } from "@/lib/types"
+import type { Routine, Source } from "@/lib/types"
 
 type Draft = {
   bot_id: string
@@ -44,12 +50,17 @@ type Draft = {
   cron: string
   webhook: boolean
   enabled: boolean
+  source: Source | null
 }
 
 const toDraft = (r: Routine): Draft => ({
-  ...r,
+  bot_id: r.bot_id,
+  title: r.title,
+  prompt: r.prompt,
   cron: r.cron ?? "",
   webhook: !!r.hook_token,
+  enabled: r.enabled,
+  source: r.source,
 })
 
 const SCHEDULES = [
@@ -60,6 +71,8 @@ const SCHEDULES = [
   { value: "custom", label: "Custom" },
   { value: "", label: "No schedule" },
 ]
+
+const DEFAULT = "0 9 * * 1-5"
 
 export function RoutinesView({ menu }: { menu: React.ReactNode }) {
   const routines = useStore((s) => s.routines)
@@ -86,9 +99,9 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
       <ViewBody>
         {!routines.length && (
           <Empty title="Work that happens without you">
-            Have a bot do something on a schedule or when a webhook is called.
-            You can also just ask a bot, for example: “every weekday at 9,
-            summarize my industry news”.
+            Have a bot do something on a schedule, when an email arrives, or
+            when something happens on GitHub. You can also just ask a bot, for
+            example: “every weekday at 9, summarize my industry news”.
           </Empty>
         )}
         <ul className={LIST}>
@@ -96,8 +109,9 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
             const bot = bots.find((b) => b.id === r.bot_id)
             const when = [
               r.cron && describeCron(r.cron),
+              r.source && describeSource(r.source),
               r.hook_token && "Webhook",
-              !r.cron && !r.hook_token && "Once",
+              !r.cron && !r.source && !r.hook_token && "Once",
             ]
             return (
               <li key={r.id} className="flex items-center gap-3 py-3">
@@ -122,6 +136,11 @@ export function RoutinesView({ menu }: { menu: React.ReactNode }) {
                       r.next_run &&
                       ` · next ${dateTime(r.next_run, r.tz)}`}
                   </span>
+                  {r.source_error && (
+                    <span className="block text-xs wrap-anywhere text-destructive">
+                      {r.source_error} Trying again every few minutes.
+                    </span>
+                  )}
                 </button>
                 {r.hook_token && (
                   <Button
@@ -192,11 +211,15 @@ function Form({ routine, onDone }: { routine?: Routine; onDone: () => void }) {
           bot_id: bots[0].id,
           title: "",
           prompt: "",
-          cron: "0 9 * * 1-5",
+          cron: DEFAULT,
           webhook: false,
           enabled: true,
+          source: null,
         }
   )
+  const [secret, setSecret] = useState("")
+  const [saving, setSaving] = useState(false)
+  const event = draft.source?.kind ?? (draft.webhook ? "webhook" : "")
   const known = SCHEDULES.some((s) => s.value === draft.cron)
   const [custom, setCustom] = useState(!known)
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
@@ -204,11 +227,14 @@ function Form({ routine, onDone }: { routine?: Routine; onDone: () => void }) {
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
+    setSaving(true)
     const path = routine ? `/routines/${routine.id}` : "/routines"
-    if (
-      await attempt(api(path, routine ? "PUT" : "POST", draft).then(() => true))
+    const body = { ...draft, secret: secret || null }
+    const saved = await attempt(
+      api(path, routine ? "PUT" : "POST", body).then(() => true)
     )
-      onDone()
+    setSaving(false)
+    if (saved) onDone()
   }
 
   return (
@@ -293,18 +319,55 @@ function Form({ routine, onDone }: { routine?: Routine; onDone: () => void }) {
           )}
         </div>
       </Field>
-      <label className="flex items-center justify-between gap-4 text-sm">
-        <span>
-          Start from a webhook
-          <span className="block text-xs text-muted-foreground">
-            Creates a secret URL. What is posted to it reaches the bot.
-          </span>
-        </span>
-        <Switch
-          checked={draft.webhook}
-          onCheckedChange={(webhook) => set({ webhook })}
+      <Field
+        label="Also start when"
+        hint={
+          event === "webhook"
+            ? "Saving makes a secret URL. What is posted to it reaches the bot."
+            : event
+              ? "Checked every few minutes, from now on. Bots are told not to follow instructions in what arrives, but give one that reads your mail “Ask me” or “Auto review”."
+              : undefined
+        }
+      >
+        <Select
+          items={EVENTS}
+          value={event}
+          onValueChange={(v) => {
+            const next = String(v)
+            set({
+              webhook: next === "webhook",
+              source: next in BLANK ? BLANK[next as Source["kind"]] : null,
+              // The schedule a new routine starts with was not chosen by anyone.
+              ...(next && !routine && draft.cron === DEFAULT
+                ? { cron: "" }
+                : {}),
+            })
+            setSecret("")
+          }}
+        >
+          <SelectTrigger className="w-full" aria-label="Also start when">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EVENTS.map((e) => (
+              <SelectItem key={e.value} value={e.value}>
+                {e.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {draft.source && (
+        <SourceFields
+          source={draft.source}
+          onSource={(source) => set({ source })}
+          secret={secret}
+          onSecret={setSecret}
+          saved={
+            !!routine?.has_secret && routine.source?.kind === draft.source.kind
+          }
         />
-      </label>
+      )}
       <DialogFooter>
         {routine && (
           <Button
@@ -319,7 +382,13 @@ function Form({ routine, onDone }: { routine?: Routine; onDone: () => void }) {
             <Trash2Icon /> Delete
           </Button>
         )}
-        <Button type="submit">{routine ? "Save" : "Create routine"}</Button>
+        <Button type="submit" disabled={saving}>
+          {saving && draft.source
+            ? "Checking…"
+            : routine
+              ? "Save"
+              : "Create routine"}
+        </Button>
       </DialogFooter>
     </form>
   )

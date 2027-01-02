@@ -13,12 +13,19 @@ import type { Approval } from "@/lib/types"
 type Status = "connecting" | "live" | "lost"
 
 /** Without Docker the bots' browser is already a window on this desktop, so there is nothing to stream. */
-export function Computer({ takeover }: { takeover?: Approval }) {
+export function Computer({
+  takeover,
+  recording,
+}: {
+  takeover?: Approval
+  /** Control is given back by ending the recording. */
+  recording?: boolean
+}) {
   const local = useStore((s) => s.local)
   return local ? (
     <LocalComputer takeover={takeover} />
   ) : (
-    <Desktop takeover={takeover} />
+    <Desktop takeover={takeover} recording={recording} />
   )
 }
 
@@ -54,7 +61,13 @@ function LocalComputer({ takeover }: { takeover?: Approval }) {
 }
 
 /** The bots' live desktop. View-only until the user takes control, which also pauses browser use by bots. */
-function Desktop({ takeover }: { takeover?: Approval }) {
+function Desktop({
+  takeover,
+  recording,
+}: {
+  takeover?: Approval
+  recording?: boolean
+}) {
   const held = useStore((s) => s.control)
   const [status, setStatus] = useState<Status>("connecting")
   const [round, setRound] = useState(0)
@@ -139,9 +152,11 @@ function Desktop({ takeover }: { takeover?: Approval }) {
                 I’m done, continue
               </Button>
             ) : (
-              <Button onClick={() => setControl(false)}>
-                Give back control
-              </Button>
+              !recording && (
+                <Button onClick={() => setControl(false)}>
+                  Give back control
+                </Button>
+              )
             )}
           </>
         )}

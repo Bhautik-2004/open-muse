@@ -23,6 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Backup, Password } from "@/components/settings/account"
+import { Logins } from "@/components/settings/logins"
+import { Section } from "@/components/settings/section"
+import { Sites } from "@/components/settings/sites"
+import { TelegramSection } from "@/components/settings/telegram"
+import { Usage } from "@/components/settings/usage"
 import { Field, LIST, ViewBody, ViewHeader } from "@/components/view-header"
 import { useFetch } from "@/hooks/use-fetch"
 import { api, attempt } from "@/lib/api"
@@ -40,26 +46,16 @@ export function SettingsView({ menu }: { menu: React.ReactNode }) {
           <Providers />
           <Engines />
           <Sentinel />
+          <Usage />
+          <Logins />
+          <Sites />
+          <TelegramSection />
           <General />
+          <Password />
+          <Backup />
         </div>
       </ViewBody>
     </>
-  )
-}
-
-function Section(props: {
-  title: string
-  text: string
-  children: React.ReactNode
-}) {
-  return (
-    <section>
-      <h2 className="text-sm font-semibold">{props.title}</h2>
-      <p className="mt-0.5 mb-3 max-w-xl text-sm text-muted-foreground">
-        {props.text}
-      </p>
-      {props.children}
-    </section>
   )
 }
 

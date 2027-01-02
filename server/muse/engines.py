@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from . import computer, config, db, prompts, providers, security
+from . import computer, config, db, prompts, providers, security, spending
 
 if TYPE_CHECKING:
     from .runner import Run
@@ -307,8 +307,8 @@ async def _run_cli(run: "Run", prompt: str, session: str | None) -> str | None:
                     failures = 0
                     run.add_text(value)
                 elif kind == "usage":
-                    run.usage["input"] += value["input"]
-                    run.usage["output"] += value["output"]
+                    run.spend(value)
+                    spending.check()
                 elif kind == "error":
                     error = str(value)
     if error:

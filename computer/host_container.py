@@ -17,6 +17,21 @@ BASH = "bash"
 ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "DISPLAY": ":0", "TERM": "xterm-256color"}
 
 
+def proxies(user: str) -> dict[str, str]:
+    """On a closed network (docker-compose.locked.yml) everything goes through the server, which decides what may pass.
+
+    The engines hold a password that lets them reach their models as well. Bots run as another user and cannot read it.
+    """
+    address = os.environ.get("MUSE_PROXY", "")
+    if address and user == "engine":
+        address = address.replace("://", f"://engine:{os.environ['MUSE_PROXY_PASSWORD']}@", 1)
+    if not address:
+        return {}
+    direct = "localhost,127.0.0.1,server"
+    names = {"HTTP_PROXY": address, "HTTPS_PROXY": address, "NO_PROXY": direct}
+    return {**names, **{k.lower(): v for k, v in names.items()}}
+
+
 async def start(user: str, argv: list[str], env: dict | None = None, **kwargs):
     entry = pwd.getpwnam(user)
     return await asyncio.create_subprocess_exec(
@@ -25,7 +40,7 @@ async def start(user: str, argv: list[str], env: dict | None = None, **kwargs):
         group=entry.pw_gid,
         extra_groups=[],
         umask=0o022 if user == "agent" else 0o077,
-        env={**ENV, "HOME": entry.pw_dir, "USER": user, **(env or {})},
+        env={**ENV, **proxies(user), "HOME": entry.pw_dir, "USER": user, **(env or {})},
         start_new_session=True,
         **kwargs,
     )

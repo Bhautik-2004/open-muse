@@ -30,7 +30,7 @@
     const role = el.getAttribute("role") || { A: "link", INPUT: el.type, SUMMARY: "toggle" }[el.tagName] || el.tagName.toLowerCase()
     let s = `[${ref}] ${role} "${label(el)}"`
     if (el.tagName === "SELECT") s += ` options: ${[...el.options].slice(0, 30).map((o) => (o.selected ? "*" : "") + clean(o.text)).join(" | ")}`
-    else if (el.type === "password") s += el.value ? " (filled)" : " (empty)"
+    else if (el.type === "password" || el.hasAttribute("data-muse-secret")) s += el.value ? " (filled)" : " (empty)"
     else if (/^(checkbox|radio)$/.test(el.type)) s += el.checked ? " (checked)" : " (unchecked)"
     else if (/^(INPUT|TEXTAREA)$/.test(el.tagName) && el.value) s += ` value="${clean(el.value).slice(0, 200)}"`
     if (el.disabled || el.getAttribute("aria-disabled") === "true") s += " (disabled)"

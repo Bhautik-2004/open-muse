@@ -13,7 +13,7 @@ from contextvars import ContextVar
 
 import httpx
 
-from . import config, db, engines, events, prompts, providers, sentinel, tools
+from . import config, db, engines, events, prompts, providers, sentinel, spending, tools
 
 log = logging.getLogger(__name__)
 
@@ -112,7 +112,8 @@ class Run:
         self.recent: list[str] = parent.recent if parent else []
         self.task = task  # set when this run answers a task of its own and not the chat: subagents and check-ins
         self.checkin = checkin
-        self.request = parent.request if parent else task
+        self.request = parent.request if parent else task  # only what the user asked, for the approval layer
+        self.question = task  # all of it, with any data that came along
         self.seen = 0.0
         self.asked: dict | None = None  # the message this run answers
         self.message_id = parent.message_id if parent else ""
@@ -205,6 +206,11 @@ class Run:
                 texts.append(part["text"])
         return "\n".join(reversed(texts)).strip()
 
+    def spend(self, usage: dict) -> None:
+        self.usage["input"] += usage.get("input") or 0
+        self.usage["output"] += usage.get("output") or 0
+        spending.add(self.bot["id"], usage)
+
     def only_reacted(self) -> bool:
         return bool(self.parts) and all(p["type"] == "tool" and p["name"] == "react" for p in self.parts)
 
@@ -223,7 +229,10 @@ class Run:
             self.add_part(part)
             token = _current.set(part)
         try:
-            result = await tools.call(self, name, args)
+            if self.bot["engine"] != "api" and spending.over():  # their usage only arrives at the end
+                result = tools.Result("Today's token limit is used up. Stop here and say so.", error=True)
+            else:
+                result = await tools.call(self, name, args)
         finally:
             if token:
                 _current.reset(token)
@@ -306,7 +315,7 @@ class Run:
         if ask:
             verdict = sentinel.Verdict(sentinel.ASK)
         else:
-            verdict = await sentinel.judge(self.bot, action, self.request, self.recent)
+            verdict = await sentinel.judge(self.bot, action, self.request, self.recent, self.spend)
         if verdict.decision == sentinel.ALLOW:
             return False
         if verdict.decision == sentinel.DENY:
@@ -373,7 +382,8 @@ class Run:
         asked = [m for m in rows if m["role"] in ("user", "event")]
         if asked:
             self.asked = asked[-1]
-            self.request = prompts.plain_text(asked[-1])
+            self.request = prompts.request_text(asked[-1])
+            self.question = prompts.plain_text(asked[-1])
         return rows
 
     def absorb(self) -> list[dict]:
@@ -385,10 +395,12 @@ class Run:
         if rows:
             self.seen = rows[-1]["created"]
             self.asked = rows[-1]
-            self.request += "\n\n" + "\n".join(map(prompts.plain_text, rows))
+            self.request += "\n\n" + "\n".join(map(prompts.request_text, rows))
+            self.question += "\n\n" + "\n".join(map(prompts.plain_text, rows))
         return rows
 
     async def think(self) -> None:
+        spending.check()
         if self.bot["engine"] == "api":
             await self._think_api()
         else:
@@ -420,8 +432,7 @@ class Run:
             return rows
         if not turn.text.strip():
             return rows
-        self.usage["input"] += turn.usage.get("input", 0)
-        self.usage["output"] += turn.usage.get("output", 0)
+        self.spend(turn.usage)
         self.conversation = db.update(
             "conversations", self.conversation["id"], recap=turn.text.strip(), recap_until=old[-1]["created"]
         )
@@ -446,9 +457,10 @@ class Run:
         budget = START_BUDGET
         limit = CHECKIN_STEPS if self.checkin else config.MAX_STEPS
         for _ in range(limit):
+            spending.check()
             self.step += 1
             self.set_activity("Thinking")
-            history = prompts.fit(history, budget, self.task or self.request)
+            history = prompts.fit(history, budget, self.task or self.question)
             while True:
                 before = len(self.parts)
                 try:
@@ -458,9 +470,8 @@ class Run:
                     if len(self.parts) != before or not TOO_LONG.search(str(e)) or budget // 2 < MIN_BUDGET:
                         raise
                     budget //= 2
-                    history = prompts.fit(history, budget, self.task or self.request)
-            self.usage["input"] += turn.usage.get("input", 0)
-            self.usage["output"] += turn.usage.get("output", 0)
+                    history = prompts.fit(history, budget, self.task or self.question)
+            self.spend(turn.usage)
             history.append({"role": "assistant", "text": turn.text, "calls": turn.calls, "raw": turn.raw})
             if turn.calls:
                 results = []
@@ -497,6 +508,11 @@ class Run:
         except asyncio.CancelledError:
             status = "stopped"
             raise
+        except spending.LimitReached as e:
+            self.parts.append({"type": "error", "text": str(e)})
+            if db.setting("limit_told") != spending.today():
+                db.set_setting("limit_told", spending.today())
+                notify("Bots paused: today's token limit is used up", self.conversation["id"])
         except (RunError, engines.EngineError) as e:
             self.parts.append({"type": "error", "text": str(e)})
         except Exception as e:
@@ -608,7 +624,8 @@ def post(conversation_id: str, parts: list[dict], role: str = "user", targets: l
     drop_checkin(conversation_id)  # it was about to speak for a moment that has passed
     conversation = db.get("conversations", conversation_id)
     message = db.insert("messages", conversation_id=conversation_id, role=role, parts=parts, status="done")
-    text = prompts.plain_text(message)
+    # Data from outside names nobody: an @mention in it must not pick who answers.
+    text = prompts.plain_text({"parts": [p for p in parts if p["type"] != "data"]})
     title = conversation["title"]
     if title == "New chat" and text:
         title = text.split("\n")[0][:60]
@@ -628,6 +645,36 @@ async def stop(conversation_id: str) -> None:
     drop_checkin(conversation_id)
     if w := _workers.get(conversation_id):
         await w.stop()
+
+
+async def resend(conversation_id: str, message: dict, text: str) -> dict:
+    """Ask again in other words. What followed is removed; what bots already did stays done."""
+    await stop(conversation_id)
+    gone = db.query(
+        "SELECT id FROM messages WHERE conversation_id = ? AND (created, rowid) >= "
+        "(SELECT created, rowid FROM messages WHERE id = ?)", conversation_id, message["id"],
+    )  # fmt: skip
+    ids = [m["id"] for m in gone]
+    for id in ids:
+        db.execute("DELETE FROM messages WHERE id = ?", id)
+    # CLI engines keep their own record of the chat, which now says too much. They start over from ours.
+    db.execute("DELETE FROM cli_sessions WHERE conversation_id = ?", conversation_id)
+    if message["created"] <= (db.get("conversations", conversation_id)["recap_until"] or 0):
+        db.update("conversations", conversation_id, recap="", recap_until=0)
+    events.publish("removed", conversation_id=conversation_id, ids=ids)
+    parts = [{"type": "text", "text": text}] if text.strip() else []
+    return post(conversation_id, parts + [p for p in message["parts"] if p["type"] not in ("text", "via")])
+
+
+async def set_members(conversation: dict, bot_ids: list[str]) -> None:
+    removed = set(conversation["bot_ids"]) - set(bot_ids)
+    db.update("conversations", conversation["id"], bot_ids=bot_ids)
+    if w := _workers.get(conversation["id"]):
+        for id in removed:
+            w.drop(id)
+    working = db.one("SELECT bot_id FROM messages WHERE conversation_id = ? AND status = 'running'", conversation["id"])
+    if working and working["bot_id"] in removed:
+        await stop(conversation["id"])
 
 
 async def stop_all() -> None:

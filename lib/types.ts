@@ -66,6 +66,10 @@ export type Part =
   | { type: "error"; text: string }
   | { type: "file"; path: string; name: string; image?: string | null }
   | { type: "routine"; title: string }
+  /** From outside, such as an email. Bots are told not to follow it. */
+  | { type: "data"; title: string; text: string }
+  /** Where you wrote it, when that was not here. */
+  | { type: "via"; name: string }
   | { type: "hello" }
   | { type: "checkin" }
   | { type: "idea"; id: string; title: string; why: string }
@@ -133,6 +137,23 @@ export type Provider = {
   has_key: boolean
 }
 
+export type Source =
+  | {
+      kind: "email"
+      host: string
+      port: number
+      user: string
+      sender: string
+      subject: string
+    }
+  | {
+      kind: "github"
+      repo: string
+      what:
+        "issues" | "pulls" | "comments" | "releases" | "commits" | "failures"
+    }
+  | { kind: "feed"; url: string }
+
 export type Routine = {
   id: string
   bot_id: string
@@ -142,6 +163,10 @@ export type Routine = {
   cron: string | null
   tz: string
   hook_token: string | null
+  source: Source | null
+  /** Why the source could not be asked the last time. */
+  source_error: string
+  has_secret: boolean
   enabled: boolean
   next_run: number | null
   last_run: number | null
@@ -170,7 +195,33 @@ export type Settings = {
   timezone: string
   notify_url: string
   sentinel: { provider_id: string | null; model: string }
+  /** For all bots together. 0 is no limit. */
+  daily_tokens: number
+  sites: { only: boolean; hosts: string[] }
+  /** Turned away lately. */
+  blocked_sites: string[]
+  /** The list also holds for the shell; see docker-compose.locked.yml. */
+  closed_network: boolean
+  password_from_env: boolean
 }
+
+export type Login = {
+  id: string
+  name: string
+  url: string
+  username: string
+  has_code: boolean
+}
+
+export type Telegram =
+  | { status: "off" }
+  | {
+      status: "pairing" | "connected"
+      username: string
+      owner: string
+      error: string
+      link?: string
+    }
 
 export type FileEntry = {
   name: string
@@ -192,7 +243,9 @@ export type State = {
   routines: Routine[]
   skills: Skill[]
   connectors: Connector[]
+  logins: Login[]
   settings: Settings
+  telegram: Telegram
   control: boolean
   /** Running without Docker: bots use this machine directly. */
   local: boolean

@@ -1,0 +1,21 @@
+# Closes the computer's network. Use it on top of the file you start Open Muse with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.locked.yml up -d
+#
+# The computer then has no way out except through the server, which applies Settings → Allowed sites to everything in it:
+# the browser, the shell, and whatever a bot installs. It can no longer reach your local network either.
+# Only HTTP and HTTPS get through, so Git over SSH and the like stop working. See README.md, Security.
+services:
+  server:
+    environment:
+      MUSE_PROXY_PORT: 8001
+    networks: [default, inside]
+
+  computer:
+    environment:
+      MUSE_PROXY: http://server:8001
+    networks: !override [inside]
+
+networks:
+  inside:
+    internal: true

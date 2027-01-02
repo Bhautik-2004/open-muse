@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from muse import computer, tools
+from muse import computer, sites, tools
 
 spec = importlib.util.spec_from_file_location("web", Path(__file__).parents[2] / "computer" / "web.py")
 web = importlib.util.module_from_spec(spec)
@@ -46,10 +46,20 @@ def test_only_public_addresses(url):
 
 
 async def test_long_pages_come_in_parts(monkeypatch):
-    async def read_page(url):
+    async def read_page(url, sites=None):
         return {"url": url, "title": "T", "text": "a" * tools.PAGE_CHARS + "END"}
 
     monkeypatch.setattr(computer, "read_page", read_page)
+    monkeypatch.setattr(sites, "listed", lambda: None)
     first = await tools.read_page(None, "https://a.test")
     assert "END" not in first and f"start={tools.PAGE_CHARS}" in first
     assert "END" in await tools.read_page(None, "https://a.test", tools.PAGE_CHARS)
+
+
+def test_only_listed_sites(monkeypatch):
+    monkeypatch.setattr(web, "SITES", ["example.com"])
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda *_: [(0, 0, 0, "", ("93.184.215.14", 0))])
+    web.check("https://www.example.com/a")
+    for url in ("https://evil.test", "https://notexample.com", "https://example.com.evil.test"):
+        with pytest.raises(SystemExit, match="allowed sites"):
+            web.check(url)

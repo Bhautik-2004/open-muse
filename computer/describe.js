@@ -27,6 +27,6 @@
     form_method: form ? (form.getAttribute("method") || "get").toLowerCase() : "",
     submits: !!form && ((target.tagName === "BUTTON" && (type || "submit") === "submit") || (target.tagName === "INPUT" && /^(submit|image)$/.test(type))),
     search,
-    secret: type === "password" || /password|one-time-code|cc-/.test(auto) || /^(cvv|cvc|otp|card-?number)$/i.test(target.name || ""),
+    secret: type === "password" || target.hasAttribute("data-muse-secret") || /password|one-time-code|cc-/.test(auto) || /^(cvv|cvc|otp|card-?number)$/i.test(target.name || ""),
   }
 }

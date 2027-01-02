@@ -42,5 +42,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: curl --fail --silent http://localhost:8000/api/auth
+      - run: bash .github/locked-network.sh
       - if: failure()
         run: docker compose logs

@@ -12,17 +12,17 @@ import {
   SearchIcon,
   SettingsIcon,
   TargetIcon,
-  Trash2Icon,
   UsersIcon,
   XIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { BotDialog, DeleteBot } from "@/components/bot-dialog"
 import { BotFace, MUSE } from "@/components/bot-face"
 import { DeleteChat } from "@/components/delete-chat"
 import { GroupDialog } from "@/components/group-dialog"
+import { RenameChat } from "@/components/rename-chat"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -44,7 +44,7 @@ import { go, useRoute } from "@/hooks/use-route"
 import { api, attempt } from "@/lib/api"
 import { ago } from "@/lib/format"
 import { useMood, useStore } from "@/lib/store"
-import type { Bot, Conversation } from "@/lib/types"
+import type { Bot, Conversation, Message } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const LINKS = [
@@ -443,6 +443,7 @@ function Results({ term, openId }: { term: string; openId: string }) {
   const side = conversations.filter(
     (c) => c.kind === "dm" && !c.main && has(c.title)
   )
+  const said = useSaid(term)
   return (
     <nav
       className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-1 pb-2"
@@ -467,9 +468,98 @@ function Results({ term, openId }: { term: string; openId: string }) {
         role="status"
         className="px-2 py-3 text-sm text-muted-foreground empty:hidden"
       >
-        {!people.length && !groups.length && !side.length && "Nothing found."}
+        {!people.length &&
+          !groups.length &&
+          !side.length &&
+          (!said ? "Searching messages…" : !said.length && "Nothing found.")}
       </p>
+      {!!said?.length && (
+        <section aria-labelledby="said">
+          <h2
+            id="said"
+            className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground"
+          >
+            In messages
+          </h2>
+          {said.map((hit) => (
+            <HitRow key={hit.id} hit={hit} term={term} />
+          ))}
+        </section>
+      )}
     </nav>
+  )
+}
+
+type Hit = Pick<Message, "id" | "conversation_id" | "role" | "bot_id"> & {
+  text: string
+  created: number
+}
+
+/** Messages with these words, once you stop typing. Undefined while looking. */
+function useSaid(term: string): Hit[] | undefined {
+  const [found, setFound] = useState<{ term: string; hits: Hit[] }>()
+  const short = term.length < 2
+  useEffect(() => {
+    if (short) return
+    let gone = false
+    const timer = setTimeout(async () => {
+      const hits = await attempt(
+        api<Hit[]>(`/search?q=${encodeURIComponent(term)}`)
+      )
+      if (!gone) setFound({ term, hits: hits ?? [] })
+    }, 200)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [term, short])
+  if (short) return []
+  // While more is typed, what was found before stays on screen.
+  return found && term.startsWith(found.term) && found.hits.length
+    ? found.hits
+    : found?.term === term
+      ? found.hits
+      : undefined
+}
+
+function HitRow({ hit, term }: { hit: Hit; term: string }) {
+  const chat = useStore((s) =>
+    s.conversations.find((c) => c.id === hit.conversation_id)
+  )
+  const bot = useStore((s) =>
+    s.bots.find((b) => b.id === (hit.bot_id ?? chat?.bot_ids[0]))
+  )
+  if (!chat) return null
+  const where = chat.main ? bot?.name : chat.title
+  const who = hit.role === "user" ? "You" : (bot?.name ?? "Removed bot")
+  const at = hit.text.toLowerCase().indexOf(term)
+  return (
+    <a
+      href={`#/c/${chat.id}/${hit.id}`}
+      className="block rounded-xl px-2 py-1.5 text-[13px] leading-4.5 outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <span className="flex gap-2 text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">
+          {who === where ? who : `${who} in ${where}`}
+        </span>
+        <span className="shrink-0 text-xs tabular-nums">
+          {ago(hit.created)}
+        </span>
+      </span>
+      <span className="line-clamp-2 wrap-anywhere">
+        {at < 0 ? (
+          hit.text
+        ) : (
+          <>
+            {hit.text.slice(0, at)}
+            <mark className="rounded-xs bg-primary/20 text-inherit">
+              {hit.text.slice(at, at + term.length)}
+            </mark>
+            {hit.text.slice(at + term.length)}
+          </>
+        )}
+      </span>
+    </a>
   )
 }
 
@@ -659,14 +749,14 @@ function BotRow({
 }
 
 function ChatRow({ chat, active }: { chat: Conversation; active: boolean }) {
-  const [deleting, setDeleting] = useState(false)
   return (
-    <div className="group/row flex items-center rounded-lg hover:bg-sidebar-accent/60">
+    <div className="group/row relative rounded-lg hover:bg-sidebar-accent/60">
       <a
         href={`#/c/${chat.id}`}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          "flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          makeRoom,
           active && "font-medium text-foreground"
         )}
       >
@@ -675,15 +765,13 @@ function ChatRow({ chat, active }: { chat: Conversation; active: boolean }) {
           {ago(chat.updated)}
         </span>
       </a>
-      <DeleteButton title={chat.title} onClick={() => setDeleting(true)} />
-      <DeleteChat chat={chat} open={deleting} onOpenChange={setDeleting} />
+      <ChatMenu chat={chat} />
     </div>
   )
 }
 
 function GroupRow({ chat, active }: { chat: Conversation; active: boolean }) {
   const bots = useStore((s) => s.bots)
-  const [deleting, setDeleting] = useState(false)
   const members = chat.bot_ids
     .map((id) => bots.find((b) => b.id === id))
     .filter((b): b is Bot => !!b)
@@ -718,35 +806,57 @@ function GroupRow({ chat, active }: { chat: Conversation; active: boolean }) {
         </span>
         <Status conversations={[chat]} />
       </a>
-      <DeleteButton
-        title={chat.title}
-        onClick={() => setDeleting(true)}
-        className="absolute top-1/2 right-2 -translate-y-1/2"
-      />
-      <DeleteChat chat={chat} open={deleting} onOpenChange={setDeleting} />
+      <ChatMenu chat={chat} />
     </div>
   )
 }
 
-/** Appears with the pointer or focus; always there on touch screens, which have neither. */
-function DeleteButton(props: {
-  title: string
-  onClick: () => void
-  className?: string
-}) {
+function ChatMenu({ chat }: { chat: Conversation }) {
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
+  const edit = {
+    open: dialog === "edit",
+    onOpenChange: (o: boolean) => setDialog(o ? "edit" : null),
+  }
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      className={cn(
-        "text-muted-foreground group-hover/row:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-fine:opacity-0",
-        props.className
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={reveal}
+              aria-label={`Options for ${chat.title}`}
+            />
+          }
+        >
+          <MoreHorizontalIcon className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          {!chat.main && (
+            <DropdownMenuItem onClick={() => setDialog("edit")}>
+              {chat.kind === "group" ? "Edit group" : "Rename"}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setDialog("delete")}
+          >
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {chat.kind === "group" ? (
+        <GroupDialog group={chat} {...edit} />
+      ) : (
+        <RenameChat chat={chat} {...edit} />
       )}
-      aria-label={`Delete chat ${props.title}`}
-      onClick={props.onClick}
-    >
-      <Trash2Icon />
-    </Button>
+      <DeleteChat
+        chat={chat}
+        open={dialog === "delete"}
+        onOpenChange={(o) => setDialog(o ? "delete" : null)}
+      />
+    </>
   )
 }
 

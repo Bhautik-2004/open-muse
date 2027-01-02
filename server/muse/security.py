@@ -1,5 +1,6 @@
 """Password login, sessions, and encryption of stored credentials."""
 
+import asyncio
 import hashlib
 import hmac
 import os
@@ -25,6 +26,12 @@ def _box() -> Fernet:
                 f.write(Fernet.generate_key())
         _fernet = Fernet(path.read_bytes())
     return _fernet
+
+
+def forget_key() -> None:
+    """After a backup was restored, which brings its own."""
+    global _fernet
+    _fernet = None
 
 
 def derived_key(purpose: str) -> str:
@@ -60,6 +67,27 @@ def check_password(password: str) -> bool:
     if not saved:
         return False
     return hmac.compare_digest(_digest(password, bytes.fromhex(saved["salt"])), saved["hash"])
+
+
+_failures: list[float] = []
+
+
+class TooMany(Exception):
+    pass
+
+
+async def try_password(password: str) -> bool:
+    """Check what someone typed. Ten wrong ones a minute are enough, wherever they were typed."""
+    now = time.time()
+    _failures[:] = [t for t in _failures if t > now - 60]
+    if len(_failures) >= 10:
+        raise TooMany
+    # Counted before the check, which takes a moment, so guesses sent side by side cannot all slip in.
+    _failures.append(now)
+    right = await asyncio.to_thread(check_password, password)
+    if right and now in _failures:
+        _failures.remove(now)
+    return right
 
 
 def session_key(token: str) -> str:

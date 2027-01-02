@@ -47,7 +47,7 @@ The images on [Docker Hub](https://hub.docker.com/r/bhautik2004/open-muse-server
 Mac with an Apple chip or another ARM machine, build it yourself:
 
 ```bash
-git clone --branch v0.2.0 https://github.com/Bhautik-2004/open-muse.git
+git clone --branch v0.3.0 https://github.com/Bhautik-2004/open-muse.git
 cd open-muse
 docker compose up -d --build
 ```
@@ -60,19 +60,24 @@ updates, backups and common problems.
 - **Bots with a job.** Each has a name, a face, instructions, a model, its own memory and its own folder. What they learn
   about you is shared, so you only say it once. Change any of it in the profile beside the chat.
 - **One ongoing chat.** A new bot introduces itself and asks what it needs to know. You keep talking in one main chat,
-  with side chats for separate topics, and can search them all by name.
+  with side chats for separate topics. Search what was said, or edit a message and send it again.
 - **They write first.** A bot looks up once or three times a day, checks its goals and your recent chat, and messages you
   only if something is worth it. It can look but not act. You choose how much, or turn it off.
 - **Goals and ideas.** Bots track what you are working towards, and offer next steps you accept with one tap.
 - **A computer you can watch.** A Linux desktop with Chromium and a shell. Look on live, or take control.
 - **Approvals.** Consequential actions wait for you: allow once, always allow, or deny and say what to do instead. An
   optional second model can review them first. Set how much a bot may do right from the message box.
-- **Takeover.** Bots never type passwords, codes or card numbers. They hand you the browser instead.
+- **Takeover.** Bots never see passwords, codes or card numbers. They hand you the browser instead.
+- **Saved logins.** Or save a login, and Open Muse fills it in for a bot, on that site only. The bot does not get to see
+  the password. It can make two-factor codes too.
+- **Telegram.** Write to your bots from your phone, get answers and files, and allow or deny what they ask.
 - **Connectors.** Sign in to Notion, Linear, Canva, Todoist and others, or add any MCP server. Credentials stay out of the
   bots' reach.
 - **Skills.** Written processes any bot can follow. Start from 15 ready-made ones, or let a bot draft one from work that
-  went well.
-- **Routines.** Work on a schedule, once at a set time, or when a webhook is called.
+  went well. Or show a bot once: do the task in its browser, and it writes down the steps.
+- **Routines.** Work on a schedule, once at a set time, or when an email arrives, something happens on GitHub, a feed has
+  something new, or a webhook is called.
+- **Limits.** See how many tokens each bot uses, set a daily limit, and choose which sites bots may reach.
 - **Group chats and helpers.** Two to six bots can work together with @mentions, and a bot can split work into up to
   five parallel tasks.
 - **File previews.** Open what a bot made beside the chat: web pages, Markdown, Mermaid diagrams, tables, PDFs, images
@@ -107,6 +112,9 @@ through Sentinel, which runs outside the computer where a bot cannot switch it o
 | `server/muse/initiative.py`              | First meetings and check-ins          |
 | `server/muse/sentinel.py`                | Decides what needs approval           |
 | `server/muse/tools.py`                   | The tools bots have                   |
+| `server/muse/vault.py`, `sites.py`       | Saved logins, and the allowed sites   |
+| `server/muse/proxy.py`                   | The way out of a closed network       |
+| `server/muse/sources.py`, `telegram.py`  | Email, GitHub, feeds, and Telegram    |
 | `server/muse/providers.py`, `engines.py` | Model APIs, and the CLI engines       |
 | `computer/daemon.py`                     | The service inside the bots' computer |
 | `site/`                                  | The homepage, one static page         |
@@ -117,15 +125,26 @@ Read this before giving a bot anything that matters.
 
 - **What always holds.** Bots cannot read your API keys, engine sign-ins or connector credentials. Provider keys and
   connector secrets are encrypted on disk, with the key stored beside them in the `data` volume, so protect that
-  volume. Fields that look like passwords, one-time codes or card details are refused at every autonomy level.
+  volume. Bots cannot type into fields that look like passwords, one-time codes or card details, at any autonomy level.
+- **Saved logins** are filled in outside the model: the password stays out of the chat, the logs and screenshots, and goes
+  only to the site it was saved for, over HTTPS. That site then stays signed in for every bot. A bot that may run any
+  command could still reach into the browser on the same computer, so save accounts you can afford to share with it.
 - **Without Docker**, the first point does not hold: see [Run it without Docker](docs/INSTALL.md#option-b-without-docker).
 - **"Ask me"** is the strict setting. Every command that is not plainly read-only waits for you. So do form
   submissions, uploads, connector tools not marked read-only, and buttons with labels like "Send" or "Buy". Opening
   pages and clicking ordinary links does not ask, so a page visit can still carry information out in its URL.
 - **"Auto review"** relies on a model's judgment and can be wrong. **"Full autonomy"** does not wait for anything
   except saving skills.
-- **Approving a command approves whatever it does**, including network access. Open Muse does not filter outgoing
-  traffic, and the computer can reach your local network.
+- **Approving a command approves whatever it does**, including network access. By default the computer can reach any site
+  and your local network.
+- **Allowed sites** covers the browser and reading pages. A redirect is caught after the first request to the other site
+  has gone out. To hold commands to the list as well, and cut off your local network,
+  [close the computer's network](docs/INSTALL.md#close-the-computers-network).
+- **What arrives is not trusted.** Text from emails, GitHub, feeds and webhooks is passed on as data, and Auto review is told
+  that you did not write it. A model can still be fooled, so do not give a bot that reads your mail full autonomy.
+- **Telegram can read** what passes through it, including approvals. Only the account you pair is listened to.
+- **The daily limit counts tokens, not money.** Claude Code and Codex report use only when a turn ends, so the last one
+  can go over.
 - **Previews are sandboxed.** HTML and diagrams run in a frame that cannot read Open Muse or its session. Pages can load
   scripts and fonts from a few public CDNs but nothing else. A page can still navigate its own frame to another site,
   so treat one built from untrusted content with care.
@@ -175,21 +194,21 @@ CLIs included, without a key. For example, send `CALL shell {"command": "ls"}`.
 
 ### Releasing
 
-1. Set the new version in `package.json` (`npm version 0.2.0 --no-git-tag-version`) and `server/pyproject.toml`, then run
+1. Set the new version in `package.json` (`npm version 0.3.0 --no-git-tag-version`) and `server/pyproject.toml`, then run
    `uv lock` in `server/`.
 2. Add a section for it to [`CHANGELOG.md`](CHANGELOG.md), and merge to `main`.
-3. Push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
 
 The [release workflow](.github/workflows/release.yml) checks that the versions agree, runs every check, and publishes the
-release with that changelog section as its notes. A tag like `v0.2.0-beta.1` becomes a pre-release.
+release with that changelog section as its notes. A tag like `v0.3.0-beta.1` becomes a pre-release.
 
 Then publish the images from that tag. Claude Code must stay out of them, because its licence does not allow passing it
 on; the container downloads it on its first start.
 
 ```bash
-docker build -t bhautik2004/open-muse-server:0.2.0 -t bhautik2004/open-muse-server:latest .
+docker build -t bhautik2004/open-muse-server:0.3.0 -t bhautik2004/open-muse-server:latest .
 docker build --build-arg CLAUDE_VERSION=none \
-  -t bhautik2004/open-muse-computer:0.2.0 -t bhautik2004/open-muse-computer:latest computer
+  -t bhautik2004/open-muse-computer:0.3.0 -t bhautik2004/open-muse-computer:latest computer
 docker push --all-tags bhautik2004/open-muse-server
 docker push --all-tags bhautik2004/open-muse-computer
 ```

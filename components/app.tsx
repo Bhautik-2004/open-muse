@@ -48,7 +48,7 @@ export function App() {
 }
 
 function Shell() {
-  const { view, id } = useRoute()
+  const { view, id, at } = useRoute()
   const [menu, setMenu] = useState(false)
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem("sidebar") === "collapsed"
@@ -129,7 +129,7 @@ function Shell() {
           </p>
         )}
         {view === "c" && id ? (
-          <Chat key={id} id={id} menu={menuButton} />
+          <Chat key={id} id={id} at={at} menu={menuButton} />
         ) : (
           <Surface>
             <View menu={menuButton} />

@@ -6,16 +6,37 @@ import mimetypes
 import posixpath
 import re
 import secrets
+import shutil
 import time
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from starlette.background import BackgroundTask
 
-from . import computer, config, connectors, db, events, initiative, oauth, providers, runner, scheduler, security
+from . import (
+    backup,
+    computer,
+    config,
+    connectors,
+    db,
+    events,
+    initiative,
+    oauth,
+    prompts,
+    providers,
+    runner,
+    scheduler,
+    security,
+    sites,
+    sources,
+    spending,
+    telegram,
+    vault,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -71,10 +92,12 @@ async def state():
         "provider_kinds": {k: {"name": v["name"], "base_url": v["base_url"]} for k, v in providers.KINDS.items()},
         "goals": db.query("SELECT * FROM goals ORDER BY created DESC"),
         "ideas": db.query("SELECT * FROM ideas ORDER BY created DESC LIMIT 200"),
-        "routines": db.query("SELECT * FROM routines ORDER BY created DESC"),
+        "routines": [public_routine(r) for r in db.query("SELECT * FROM routines ORDER BY created DESC")],
         "skills": db.query("SELECT * FROM skills ORDER BY name"),
         "connectors": [connectors.public(c) for c in db.query("SELECT * FROM connectors ORDER BY created")],
+        "logins": [vault.public(r) for r in db.query("SELECT * FROM logins ORDER BY name")],
         "settings": settings(),
+        "telegram": telegram.public(),
         "control": runner.control.held,
         "local": config.LOCAL,
         "now": time.time(),
@@ -89,6 +112,11 @@ def settings() -> dict:
         "timezone": db.setting("timezone", "UTC"),
         "notify_url": db.setting("notify_url", ""),
         "sentinel": db.setting("sentinel") or {"provider_id": None, "model": ""},
+        "daily_tokens": spending.limit(),
+        "sites": sites.setting(),
+        "blocked_sites": [h for h in sites.blocked if not sites.allowed(h)],
+        "closed_network": config.PROXY_PORT > 0,
+        "password_from_env": bool(config.PASSWORD),
     }
 
 
@@ -97,10 +125,36 @@ class SentinelIn(BaseModel):
     model: str = ""
 
 
+HOST = re.compile(r"(?=.{1,253}$)[a-z0-9_-]+(\.[a-z0-9_-]+)*")
+
+
+class SitesIn(BaseModel):
+    only: bool
+    hosts: list[str] = Field(max_length=1000)
+
+    @field_validator("hosts")
+    @classmethod
+    def clean(cls, hosts: list[str]) -> list[str]:
+        out = []
+        for entry in filter(None, map(str.strip, hosts)):
+            try:
+                # People paste addresses, and write *.example.com for what example.com already covers here.
+                host = urlsplit(entry if "//" in entry else f"//{entry}").hostname or ""
+                host = host.removeprefix("*.").encode("idna").decode().lower()
+            except (ValueError, UnicodeError):
+                host = ""
+            if not HOST.fullmatch(host):
+                raise ValueError(f"{entry!r} is not a site. Write it like example.com")
+            out.append(host)
+        return list(dict.fromkeys(out))
+
+
 class SettingsIn(BaseModel):
     timezone: str | None = None
     notify_url: str | None = None
     sentinel: SentinelIn | None = None
+    daily_tokens: int | None = Field(None, ge=0, le=10**12)
+    sites: SitesIn | None = None
 
 
 @router.patch("/settings")
@@ -119,6 +173,130 @@ async def save_settings(body: SettingsIn):
             initiative.plan(bot)
     changed("settings")
     return settings()
+
+
+@router.get("/spending")
+async def spending_report():
+    return spending.report()
+
+
+class TokenIn(BaseModel):
+    token: str = Field(pattern=r"^\s*\d+:[\w-]+\s*$", max_length=200)
+
+
+@router.post("/telegram")
+async def connect_telegram(body: TokenIn):
+    try:
+        await telegram.connect(body.token.strip())
+    except telegram.TelegramError as e:
+        raise HTTPException(422, str(e)) from None
+    return telegram.public()
+
+
+@router.post("/telegram/link")
+async def new_telegram_link():
+    if telegram.public()["status"] != "pairing":
+        raise HTTPException(409, "Telegram is not waiting to be connected")
+    telegram.new_code()
+    return telegram.public()
+
+
+@router.delete("/telegram")
+async def disconnect_telegram():
+    await telegram.disconnect()
+
+
+class LoginIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    url: str = Field(max_length=500)
+    username: str = Field("", max_length=300)
+    password: str | None = Field(None, max_length=1000)  # None keeps the saved one
+    totp: str | None = Field(None, max_length=300)
+
+
+def login_values(body: LoginIn, existing: dict | None) -> dict:
+    url = body.url.strip()
+    url = url if "//" in url else f"https://{url}"
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        host = ""
+    if parts.scheme not in ("http", "https") or not HOST.fullmatch(host.lower()):
+        raise HTTPException(422, "Enter the address of the site, such as https://example.com")
+    values = {"name": body.name.strip(), "url": f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"}
+    values["username"] = body.username.strip()
+    if existing and vault.host(existing) != vault.host(values) and body.password is None:
+        raise HTTPException(422, "Enter the password again when you change the site")
+    if body.password is not None or not existing:
+        values["password"] = security.encrypt(body.password or "")
+    if body.totp is not None or not existing:
+        try:
+            values["totp"] = security.encrypt(vault.clean_key(body.totp or ""))
+        except ValueError:
+            raise HTTPException(
+                422, "That two-factor key is not valid. It is the text shown next to the QR code."
+            ) from None
+    return values
+
+
+@router.post("/logins")
+async def add_login(body: LoginIn):
+    if not body.password:
+        raise HTTPException(422, "Enter the password")
+    row = db.insert("logins", **login_values(body, None))
+    vault.changed()
+    changed("logins")
+    return vault.public(row)
+
+
+@router.put("/logins/{id}")
+async def save_login(id: str, body: LoginIn):
+    existing = found(db.get("logins", id))
+    row = db.update("logins", id, **login_values(body, existing))
+    if vault.host(existing) != vault.host(row) or existing["username"] != row["username"]:
+        # "Always allow" was given for the site and account it was for then.
+        db.execute("DELETE FROM rules WHERE tool = 'login' AND rule_key = ?", id)
+    vault.changed()
+    changed("logins")
+    return vault.public(row)
+
+
+@router.delete("/logins/{id}")
+async def delete_login(id: str):
+    found(db.delete("logins", id))
+    db.execute("DELETE FROM rules WHERE tool = 'login' AND rule_key = ?", id)
+    vault.changed()
+    changed("logins")
+
+
+class ConfirmIn(BaseModel):
+    password: str = Field(max_length=500)
+
+
+async def confirm(password: str) -> None:
+    if not await security.try_password(password):
+        raise HTTPException(403, "That password is not right")
+
+
+@router.post("/backup")
+async def make_backup(body: ConfirmIn):
+    """It holds every credential, so being signed in is not enough."""
+    await confirm(body.password)
+    path = await asyncio.to_thread(backup.create)
+    name = time.strftime("open-muse-%Y-%m-%d.zip")
+    gone = BackgroundTask(shutil.rmtree, path.parent, True)
+    return FileResponse(path, filename=name, background=gone, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/restore")
+async def restore_backup(file: UploadFile, password: str = Form(max_length=500)):
+    await confirm(password)
+    try:
+        kept = await backup.restore(file.file)
+    except backup.BackupError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"kept": kept}
 
 
 class ProviderIn(BaseModel):
@@ -294,15 +472,48 @@ async def add_conversation(body: ConversationIn):
     return runner.new_conversation(ids, body.title or (", ".join(names) if len(ids) > 1 else "New chat"))
 
 
-class TitleIn(BaseModel):
-    title: str = Field(min_length=1, max_length=100)
+class ConversationChange(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=100)
+    bot_ids: list[str] | None = Field(None, min_length=2, max_length=6)
 
 
 @router.patch("/conversations/{id}")
-async def rename_conversation(id: str, body: TitleIn):
-    row = found(db.update("conversations", id, title=body.title))
+async def change_conversation(id: str, body: ConversationChange):
+    chat = found(db.get("conversations", id))
+    if body.bot_ids is not None:
+        if chat["kind"] != "group":
+            raise HTTPException(422, "Only groups have members")
+        ids = list(dict.fromkeys(body.bot_ids))
+        if len(ids) < 2:
+            raise HTTPException(422, "A group needs at least two bots")
+        for bot in ids:
+            found(db.get("bots", bot))
+        await runner.set_members(chat, ids)
+    if body.title is not None:
+        db.update("conversations", id, title=body.title)
     changed("conversations")
-    return row
+    return db.get("conversations", id)
+
+
+@router.get("/search")
+async def search(q: str):
+    """Words in messages, newest first. Titles and names are searched in the UI, which has them all."""
+    term = " ".join(q.split()).casefold()
+    if len(term) < 2:
+        return []
+    rows = await asyncio.to_thread(
+        db.query,
+        "SELECT id, conversation_id, role, bot_id, parts, created FROM messages m WHERE role IN ('user', 'bot') "
+        "AND EXISTS (SELECT 1 FROM json_each(m.parts) p WHERE json_extract(p.value, '$.type') = 'text' "
+        "AND instr(folded(json_extract(p.value, '$.text')), ?)) ORDER BY created DESC LIMIT 40",
+        term,
+    )
+    out = []
+    for row in rows:
+        text = " ".join(" ".join(p["text"] for p in row.pop("parts") if p["type"] == "text").split())
+        at = max(0, text.casefold().find(term) - 30)
+        out.append({**row, "text": ("…" if at else "") + text[at : at + 160]})
+    return out
 
 
 PAGE = 300  # messages; the UI knows it too, to tell whether there are more
@@ -357,6 +568,20 @@ async def send(id: str, body: MessageIn):
     if not parts:
         raise HTTPException(422, "The message is empty")
     return runner.post(id, parts)
+
+
+class ResendIn(BaseModel):
+    text: str = Field("", max_length=200_000)
+
+
+@router.post("/conversations/{id}/messages/{message_id}/resend")
+async def resend(id: str, message_id: str, body: ResendIn):
+    message = found(db.get("messages", message_id))
+    if message["conversation_id"] != id or message["role"] != "user":
+        raise HTTPException(404, "Not found")
+    if not body.text.strip() and not any(p["type"] == "file" for p in message["parts"]):
+        raise HTTPException(422, "The message is empty")
+    return await runner.resend(id, message, body.text)
 
 
 @router.post("/conversations/{id}/stop")
@@ -428,6 +653,33 @@ async def answer_idea(id: str, body: IdeaIn):
 # --- routines, skills, connectors --------------------------------------------
 
 
+class EmailSource(BaseModel):
+    kind: Literal["email"]
+    host: str = Field(pattern=r"^[\w.-]+$", max_length=253)
+    port: int = Field(993, ge=1, le=65535)
+    user: str = Field(min_length=1, max_length=300)
+    sender: str = Field("", max_length=200)
+    subject: str = Field("", max_length=200)
+
+
+class GithubSource(BaseModel):
+    kind: Literal["github"]
+    repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$", max_length=200)
+    what: Literal["issues", "pulls", "comments", "releases", "commits", "failures"]
+
+
+class FeedSource(BaseModel):
+    kind: Literal["feed"]
+    url: str = Field(pattern=r"^https?://", max_length=2000)
+
+
+def public_routine(row: dict) -> dict:
+    """Without what was seen so far, and without the password or token."""
+    error = (row["source_state"] or {}).get("error", "")
+    shown = {k: v for k, v in row.items() if k not in ("source_secret", "source_state")}
+    return {**shown, "source_error": error, "has_secret": bool(row["source_secret"])}
+
+
 class RoutineIn(BaseModel):
     bot_id: str
     title: str = Field(min_length=1, max_length=100)
@@ -435,15 +687,40 @@ class RoutineIn(BaseModel):
     cron: str = ""
     webhook: bool = False
     enabled: bool = True
+    source: EmailSource | GithubSource | FeedSource | None = Field(None, discriminator="kind")
+    secret: str | None = Field(None, max_length=1000)  # the mailbox password or GitHub token; None keeps it
+
+
+async def source_values(body: RoutineIn, existing: dict | None) -> dict:
+    """Checks a new or changed source right away, so a wrong password shows up now and not at night."""
+    if not body.source:
+        return {"source": None, "source_secret": "", "source_state": None}
+    source, old = body.source.model_dump(), existing or {}
+    saved = security.decrypt(old.get("source_secret")) if existing else ""
+    if sources.secret_goes_to(source) != sources.secret_goes_to(old.get("source")):
+        saved = ""
+    secret = saved if body.secret is None else body.secret.strip()
+    if source["kind"] == "email" and not secret:
+        raise HTTPException(422, "Enter the password of the mailbox")
+    values = {"source": source, "source_secret": security.encrypt(secret)}
+    if source == old.get("source") and secret == saved:
+        # After a pause, start from now: nobody wants a week of mail at once.
+        resumed = body.enabled and not old["enabled"]
+        return {**values, "source_state": None if resumed else old["source_state"]}
+    try:
+        _, state = await sources.check(source, secret, None)
+    except sources.SourceError as e:
+        raise HTTPException(422, str(e)) from None
+    return {**values, "source_state": state}
 
 
 def routine_values(body: RoutineIn, existing: dict | None) -> dict:
     found(db.get("bots", body.bot_id))
     tz = db.setting("timezone", "UTC")
-    values = body.model_dump(exclude={"webhook"})
+    values = body.model_dump(exclude={"webhook", "source", "secret"})
     keeps_time = existing and existing["run_at"] and existing["run_at"] > time.time()
-    if not body.cron and not body.webhook and not keeps_time:
-        raise HTTPException(422, "Give the routine a schedule or a webhook")
+    if not body.cron and not body.webhook and not body.source and not keeps_time:
+        raise HTTPException(422, "Choose what starts the routine")
     try:
         next_run = scheduler.next_run(body.cron, tz) if body.cron else (existing["run_at"] if keeps_time else None)
     except (ValueError, KeyError) as e:
@@ -460,24 +737,26 @@ def routine_values(body: RoutineIn, existing: dict | None) -> dict:
 
 @router.post("/routines")
 async def add_routine(body: RoutineIn):
-    row = db.insert("routines", **routine_values(body, None))
+    values = routine_values(body, None)
+    row = db.insert("routines", **values, **await source_values(body, None))
     changed("routines")
-    return row
+    return public_routine(row)
 
 
 @router.put("/routines/{id}")
 async def save_routine(id: str, body: RoutineIn):
     existing = found(db.get("routines", id))
-    row = db.update("routines", id, **routine_values(body, existing))
+    values = routine_values(body, existing)
+    row = found(db.update("routines", id, **values, **await source_values(body, existing)))
     changed("routines")
-    return row
+    return public_routine(row)
 
 
 @router.post("/routines/{id}/run")
 async def run_routine(id: str):
     scheduler.fire(found(db.get("routines", id)))
     changed("routines")
-    return db.get("routines", id)
+    return public_routine(db.get("routines", id))
 
 
 @router.delete("/routines/{id}")
@@ -517,6 +796,28 @@ async def save_skill(id: str, body: SkillIn):
 async def delete_skill(id: str):
     found(db.delete("skills", id))
     changed("skills")
+
+
+class TeachIn(BaseModel):
+    bot_id: str
+    task: str = Field(min_length=1, max_length=200)
+    steps: list[str] = Field(min_length=1, max_length=300)
+    notes: str = Field("", max_length=5000)
+
+
+@router.post("/skills/teach")
+async def teach(body: TeachIn):
+    """Hands a recorded demonstration to a bot, which writes the skill. The user reviews that before it is saved."""
+    bot = found(db.get("bots", body.bot_id))
+    chat = runner.new_conversation([bot["id"]], f"Learn: {body.task}"[:100])
+    text = prompts.TEACH.format(task=body.task.strip())
+    if body.notes.strip():
+        text += f"\n\nWhat matters here: {body.notes.strip()}"
+    steps = "\n".join(f"{i}. {s[:500]}" for i, s in enumerate(body.steps, 1))
+    runner.post(chat["id"], [
+        {"type": "text", "text": text}, {"type": "data", "title": "What I did in the browser", "text": steps[:60_000]},
+    ])  # fmt: skip
+    return chat
 
 
 class ConnectorIn(BaseModel):
@@ -635,6 +936,26 @@ async def set_control(body: ControlIn):
     runner.control.set(body.held)
 
 
+class RecordIn(BaseModel):
+    bot_id: str
+
+
+@router.post("/computer/record")
+async def start_recording(body: RecordIn):
+    found(db.get("bots", body.bot_id))
+    await computer.start_recording(body.bot_id)
+    runner.control.set(True)
+
+
+@router.post("/computer/record/stop")
+async def stop_recording():
+    """What was done since the start, one line per step."""
+    try:
+        return await computer.stop_recording()
+    finally:
+        runner.control.set(False)
+
+
 def workspace_path(path: str) -> str:
     root = config.WORKSPACE
     inside = path.removeprefix(root) if path == root or path.startswith(f"{root}/") else path
@@ -671,7 +992,11 @@ async def upload(file: UploadFile, folder: str = "uploads"):
     data = await file.read(100 * 1024 * 1024 + 1)
     if len(data) > 100 * 1024 * 1024:
         raise HTTPException(413, "Files can be up to 100 MB")
-    name = re.sub(r"[/\\\0]", "_", file.filename or "file").strip(". ") or "file"
+    return await store_upload(file.filename or "file", data, folder)
+
+
+async def store_upload(name: str, data: bytes, folder: str = "uploads") -> dict:
+    name = re.sub(r"[/\\\0]", "_", name).strip(". ") or "file"
     full = f"{workspace_path(folder)}/{name}"
     await computer.write_file(full, data)
     image = None

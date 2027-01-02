@@ -16,8 +16,10 @@ import hmac
 import json
 import os
 import re
+import secrets
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -33,6 +35,9 @@ TOKEN = os.environ.pop("COMPUTER_TOKEN")
 HERE = Path(__file__).parent
 PAGE_JS = (HERE / "page.js").read_text(encoding="utf-8").split("\n", 1)[1]
 DESCRIBE_JS = (HERE / "describe.js").read_text(encoding="utf-8").split("\n", 1)[1]
+RECORD_JS = (
+    (HERE / "record.js").read_text(encoding="utf-8").split("\n", 1)[1].strip().replace("DESCRIBE", DESCRIBE_JS, 1)
+)
 OUTPUT_LIMIT = 30_000
 FILE_LIMIT = 100 * 1024 * 1024
 
@@ -219,9 +224,10 @@ async def fs(op: str, path: str, *args: str, stdin: bytes | None = None) -> byte
 
 @app.post("/web/read")
 async def web_read(request: Request):
-    url = str((await request.json())["url"])
+    body = await request.json()
+    url = str(body["url"])
     proc = await host.start(
-        "agent", [host.PYTHON, "-I", str(HERE / "web.py"), url], cwd=host.WORKSPACE,
+        "agent", [host.PYTHON, "-I", str(HERE / "web.py"), url, json.dumps(body.get("sites"))], cwd=host.WORKSPACE,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )  # fmt: skip
     try:
@@ -273,6 +279,10 @@ class Browser:
         self.pages: dict[str, object] = {}
         self.connecting = asyncio.Lock()
         self.locks: dict[str, asyncio.Lock] = {}
+        self.sites: list[str] | None = None  # where the user lets bots go; None is everywhere
+        self.guarded = None  # the context whose requests are being checked
+        self.blocked: list[str] = []
+        self.recording: Recording | None = None
 
     async def context(self):
         async with self.connecting:
@@ -294,6 +304,48 @@ class Browser:
         await page.bring_to_front()
         return page
 
+    async def limit(self, sites: list[str] | None) -> None:
+        """Turns requests to other sites away, including what a page loads in the background."""
+        self.sites = sites
+        context = await self.context()
+        if sites is None or self.guarded is context:
+            return
+        self.guarded = context
+        await context.route("**/*", self._check)
+        await context.route_web_socket(re.compile(".*"), self._check_socket)
+
+    def allows(self, url: str) -> bool:
+        parts = urlsplit(url)
+        if self.sites is None or parts.scheme not in ("http", "https", "ws", "wss"):
+            return True
+        name = (parts.hostname or "").lower()
+        if name in ("localhost", "127.0.0.1", "::1") or any(name == s or name.endswith(f".{s}") for s in self.sites):
+            return True
+        if name not in self.blocked:
+            self.blocked = [*self.blocked, name][-50:]
+        return False
+
+    async def _check(self, route) -> None:
+        with contextlib.suppress(PlaywrightError):  # the page may be gone by now
+            if self.allows(route.request.url):
+                await route.fallback()
+            elif route.request.is_navigation_request():
+                name = urlsplit(route.request.url).hostname
+                text = f"Open Muse blocked {name}: it is not on the list of allowed sites. Add it in Settings."
+                await route.fulfill(status=403, content_type="text/plain; charset=utf-8", body=text)
+            else:
+                await route.abort("blockedbyclient")
+
+    async def _check_socket(self, socket) -> None:
+        if self.allows(socket.url):
+            socket.connect_to_server()
+        else:
+            await socket.close()
+
+    def take_blocked(self) -> list[str]:
+        found, self.blocked = self.blocked, []
+        return found
+
     def track(self, bot: str, page) -> None:
         self.pages[bot] = page
         page.set_default_timeout(10_000)
@@ -304,7 +356,94 @@ class Browser:
         return self.locks.setdefault(bot, asyncio.Lock())
 
 
+class Recording:
+    """What the user does in the browser while they show a bot how something is done."""
+
+    LIMIT = 300
+
+    def __init__(self):
+        self.steps: list[dict] = []
+        self.name = f"m{secrets.token_hex(8)}"  # unguessable, so pages cannot easily add steps of their own
+        self.undo: list = []
+        self.context = None
+
+    async def start(self, context) -> None:
+        self.context = context
+        script = f"({RECORD_JS})({json.dumps(self.name)})"
+        self.undo.append(await context.expose_binding(self.name, self._told))
+        self.undo.append(await context.add_init_script(script))
+        context.on("page", self._watch)
+        for page in context.pages:
+            self._watch(page)
+            for frame in page.frames:
+                with contextlib.suppress(PlaywrightError):
+                    await frame.evaluate(script)
+            self._went(page.main_frame)
+
+    async def stop(self) -> None:
+        self.context.remove_listener("page", self._watch)
+        for page in self.context.pages:
+            page.remove_listener("framenavigated", self._went)
+        for undo in self.undo:
+            if undo is not None:  # older Playwright versions cannot take these back
+                with contextlib.suppress(PlaywrightError):
+                    await undo.__aexit__(None, None, None)
+
+    def _watch(self, page) -> None:
+        page.on("framenavigated", self._went)
+
+    def _went(self, frame) -> None:
+        # Without the query, which can hold one-time keys.
+        url = re.split(r"[?#]", frame.url)[0]
+        if frame.parent_frame is None and url.startswith("http"):
+            self._add({"act": "page", "label": url})
+
+    def _told(self, source, step) -> None:
+        if isinstance(step, dict) and step.get("act") in ("click", "type", "choose", "press"):
+            self._add({k: str(v)[:500] if k != "secret" else bool(v) for k, v in step.items()})
+
+    def _add(self, step: dict) -> None:
+        if len(self.steps) < self.LIMIT and (not self.steps or self.steps[-1] != step or step["act"] == "click"):
+            self.steps.append(step)
+
+    def lines(self) -> list[str]:
+        out = []
+        for s in self.steps:
+            label = s.get("label") or "a field with no name"
+            if s["act"] == "page":
+                out.append(f"Open {label}")
+            elif s["act"] == "click":
+                state = {"on": " (now on)", "off": " (now off)"}.get(s.get("on", ""), "")
+                out.append(f'Click "{label}"{state}')
+            elif s["act"] == "press":
+                out.append(f"Press {label}")
+            elif s.get("secret"):
+                out.append(f'Fill in "{label}" (secret, not recorded)')
+            else:
+                out.append(f'{"Choose" if s["act"] == "choose" else "Type"} "{s.get("value", "")}" in "{label}"')
+        return out
+
+
 browser = Browser()
+
+
+@app.post("/record/start")
+async def record_start(request: Request):
+    page = await browser.page((await request.json())["bot"])
+    if browser.recording:
+        await browser.recording.stop()
+    browser.recording = Recording()
+    await browser.recording.start(page.context)
+    return {"ok": True}
+
+
+@app.post("/record/stop")
+async def record_stop():
+    recording, browser.recording = browser.recording, None
+    if not recording:
+        raise HTTPException(409, "Nothing is being recorded")
+    await recording.stop()
+    return recording.lines()
 
 
 async def snapshot(page) -> dict:
@@ -329,9 +468,43 @@ def locate(page, ref: str):
     return page.frames[index].locator(f'[data-muse-ref="{ref}"]')
 
 
+async def fill_login(page, body: dict) -> None:
+    """Puts a saved login into the page, if it really is the page the login is for."""
+    targets = []
+    for field in body["fields"]:
+        target = locate(page, field["ref"]).first
+        frame = page.frames[int((re.match(r"f(\d+)", field["ref"]) or [0, 0])[1])]
+        parts = urlsplit(frame.url)
+        name = (parts.hostname or "").lower()
+        if name != body["host"] and not name.endswith(f".{body['host']}"):
+            raise HTTPException(422, f"This page is on {name or 'no site'}, but the login is for {body['host']}.")
+        if body["secure"] and parts.scheme != "https":
+            raise HTTPException(422, "This page is not encrypted (https), so the login was not filled in.")
+        if not await target.count():
+            raise HTTPException(422, f"{field['ref']} is no longer on the page; take a new snapshot")
+        kind = await target.evaluate("(el) => el.tagName === 'INPUT' ? el.type : ''")
+        if field["kind"] == "password" and kind != "password":
+            raise HTTPException(422, f"{field['ref']} is not a password field, so the password would be readable.")
+        if kind in ("", "checkbox", "radio", "submit", "button", "file"):
+            raise HTTPException(422, f"{field['ref']} is not a text field.")
+        targets.append((field, target))
+    for field, target in targets:
+        if field["kind"] != "username":
+            # Keeps it covered in snapshots and screenshots, also after "show password".
+            await target.evaluate(
+                "(el) => { el.setAttribute('data-muse-secret', '');"
+                " el.style.setProperty('-webkit-text-security', 'disc', 'important') }"
+            )
+        try:
+            await target.fill(field["value"])
+        except PlaywrightError:  # its message can quote the value
+            raise HTTPException(422, f"{field['ref']} could not be filled in.") from None
+
+
 @app.post("/browser/{bot}/describe")
 async def browser_describe(bot: str, request: Request):
     body = await request.json()
+    await browser.limit(body.get("sites"))
     async with browser.lock(bot):
         page = await browser.page(bot)
         if "ref" in body:
@@ -351,6 +524,7 @@ async def browser_describe(bot: str, request: Request):
 @app.post("/browser/{bot}/{action}")
 async def browser_action(bot: str, action: str, request: Request):
     body = await request.json()
+    await browser.limit(body.get("sites"))
     async with browser.lock(bot):
         page = await browser.page(bot)
         if action == "open":
@@ -371,6 +545,8 @@ async def browser_action(bot: str, action: str, request: Request):
             if body.get("submit"):
                 await target.press("Enter")
                 await asyncio.sleep(0.4)
+        elif action == "fill_login":
+            await fill_login(page, body)
         elif action == "select":
             await locate(page, body["ref"]).first.select_option(label=body["option"])
         elif action == "upload":
@@ -394,7 +570,12 @@ async def browser_action(bot: str, action: str, request: Request):
         elif action != "snapshot":
             raise HTTPException(404)
         # A click may have opened a new tab, which is now this bot's page.
-        return await snapshot(browser.pages.get(bot) or page)
+        page = browser.pages.get(bot) or page
+        if not browser.allows(page.url):  # forwards from a listed site are only seen once they happened
+            name = urlsplit(page.url).hostname
+            await page.goto("about:blank")
+            raise HTTPException(422, f"{name} is not on the list of allowed sites. Only the user can add it, in Settings.")
+        return {**await snapshot(page), "blocked": browser.take_blocked()}
 
 
 # --- desktop ---------------------------------------------------------------

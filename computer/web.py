@@ -8,6 +8,7 @@ import html.parser
 import io
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
@@ -27,12 +28,19 @@ def check(url: str) -> None:
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         sys.exit("Only http and https URLs can be read.")
+    if SITES is not None and not any(parts.hostname == s or parts.hostname.endswith(f".{s}") for s in SITES):
+        sys.exit(f"{parts.hostname} is not on the user's list of allowed sites.")
+    if os.environ.get("HTTPS_PROXY"):
+        return  # on a closed network names resolve at the proxy, which turns private addresses away itself
     try:
         found = socket.getaddrinfo(parts.hostname, None)
     except (OSError, UnicodeError):
         sys.exit(f"There is no site at {parts.hostname}.")
     if not all(ipaddress.ip_address(f[4][0].split("%")[0]).is_global for f in found):
         sys.exit("This only reads public websites. Use the browser for local addresses.")
+
+
+SITES: list[str] | None = None  # where the user lets bots go; None is everywhere
 
 
 class Redirects(urllib.request.HTTPRedirectHandler):
@@ -128,6 +136,8 @@ def fetch(url: str) -> dict:
             charset = response.headers.get_content_charset()
             final = response.url
     except urllib.error.HTTPError as e:
+        if e.reason == "Blocked by Open Muse":
+            sys.exit(e.read(500).decode(errors="replace").strip())
         sys.exit(f"The site answered {e.code} {e.reason}. If that page matters, try it in the browser.")
     except (urllib.error.URLError, OSError, EOFError, ValueError) as e:
         sys.exit(f"Could not read {url}: {getattr(e, 'reason', e)}")
@@ -144,4 +154,5 @@ def fetch(url: str) -> dict:
 
 
 if __name__ == "__main__":
+    SITES = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None
     sys.stdout.buffer.write(json.dumps(fetch(sys.argv[1])).encode())

@@ -21,4 +21,10 @@ CALLBACK_URL = os.environ.get("MUSE_CALLBACK_URL", "http://host.docker.internal:
 # Set when serving over HTTPS so the session cookie is never sent in the clear.
 SECURE_COOKIES = os.environ.get("MUSE_SECURE_COOKIES", "").lower() in {"1", "true", "yes"}
 
+# Set through the environment, the password is applied at every start, so it cannot be changed in the UI.
+PASSWORD = os.environ.get("MUSE_PASSWORD", "")
+
+# Set by docker-compose.locked.yml: the computer has no network of its own and goes online through this port.
+PROXY_PORT = int(os.environ.get("MUSE_PROXY_PORT") or 0)
+
 MAX_STEPS = int(os.environ.get("MUSE_MAX_STEPS", "100"))

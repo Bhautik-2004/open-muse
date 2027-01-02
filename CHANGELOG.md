@@ -2,13 +2,29 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
-## [Unreleased]
+## [0.3.0] - 2027-01-02
 
 - **A new look:** the sidebar, the chat and a bot's profile are panels on one canvas, in light and dark.
 - **Profile beside the chat:** change a bot's face, name, job, permission and check-ins in place.
 - Set a bot's permission from the message box, search bots and chats, and copy a reply.
 - What a bot is doing now shows in the conversation, where its answer will be.
+- **Telegram:** write to your bots from your phone, get answers and files, and answer their requests.
+- **Saved logins:** bots can sign in without seeing the password. Two-factor codes work too.
+- **Allowed sites:** choose what bots may reach. `docker-compose.locked.yml` holds the whole computer to it, commands included.
+- **Routines can start from an event:** an email, something on GitHub, or a new entry in a feed.
+- **Show a bot how:** do a task once in its browser, and it writes the skill.
+- **Usage and a daily limit**, in tokens.
+- Search what was said in chats. Rename chats, and add or remove bots in a group.
+- Edit a message you sent and send it again. What came after it is removed.
+- Change your password, and back up and restore, from Settings.
 - Fixed: a request for approval could fail to appear when it arrived while the page was refreshing.
+- Fixed: Auto review treated text from a webhook as if you had written it.
+- Fixed: many password guesses sent at the same moment could get past the limit of ten a minute.
+
+### Upgrading
+
+Back up the `data` volume first. The database is upgraded on the first start, and 0.2.0 was not made to read it afterwards.
+The [installation guide](https://github.com/Bhautik-2004/open-muse/blob/v0.3.0/docs/INSTALL.md) covers updates and backups.
 
 ## [0.2.0] - 2026-12-29
 
@@ -64,5 +80,6 @@ Then open <http://localhost:8000>. The [installation guide](https://github.com/B
 - OpenCode's free models refuse to work with Open Muse.
 - It was tested in Chrome. Firefox, Safari, and running without Docker on macOS and Linux are untested.
 
+[0.3.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Bhautik-2004/open-muse/releases/tag/v0.1.0
