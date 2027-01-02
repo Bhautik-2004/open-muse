@@ -109,6 +109,7 @@ through Sentinel, which runs outside the computer where a bot cannot switch it o
 | `server/muse/tools.py`                   | The tools bots have                   |
 | `server/muse/providers.py`, `engines.py` | Model APIs, and the CLI engines       |
 | `computer/daemon.py`                     | The service inside the bots' computer |
+| `site/`                                  | The homepage, one static page         |
 
 ## Security
 

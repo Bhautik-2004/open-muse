@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Muse: self-hosted AI bots with their own computer</title>
+    <meta
+      name="description"
+      content="A free, open-source app you run yourself. Bots work in a real browser, terminal and file system, keep going after you close the page, and ask before risky steps."
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="Open Muse: give your bots a job and a computer" />
+    <meta
+      property="og:description"
+      content="Self-hosted, open-source AI bots that work in a real browser, terminal and file system."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url(fonts/inter.woff2) format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Geist Mono";
+        src: url(fonts/geist-mono.woff2) format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+
+      /* Same tokens as the app: see app/globals.css */
+      :root {
+        color-scheme: light dark;
+        --canvas: #fff;
+        --panel: #f7f7f7;
+        --card: #fff;
+        --fill: #ebebeb;
+        --ink: #0a0a0a;
+        --soft: #5f5f5f;
+        --line: #e4e4e4;
+        --blue: #1c67fe;
+        --blue-top: #1a64f5;
+        --blue-bottom: #1456ea;
+        --link: #1557e0;
+        --ask: #b5390a;
+        --float: 0 0 0 1px rgb(0 0 0 / 0.03), 0 2px 12px rgb(0 0 0 / 0.06);
+        --eye: oklch(0.17 0.01 260);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #121212;
+          --panel: #1a1a1a;
+          --card: #262626;
+          --fill: #303030;
+          --ink: #fafafa;
+          --soft: #a8a8a8;
+          --line: rgb(255 255 255 / 0.11);
+          --link: #83acff;
+          --ask: #fb923c;
+          --float: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 12px rgb(0 0 0 / 0.3);
+        }
+      }
+      .teal {
+        --bot: oklch(0.84 0.075 195);
+        --side: oklch(0.64 0.095 205);
+      }
+      .coral {
+        --bot: oklch(0.78 0.115 42);
+        --side: oklch(0.59 0.135 38);
+      }
+      .amber {
+        --bot: oklch(0.86 0.12 90);
+        --side: oklch(0.69 0.13 78);
+      }
+      .sky {
+        --bot: oklch(0.78 0.095 255);
+        --side: oklch(0.58 0.125 260);
+      }
+      .muse {
+        --bot: #1c67fe;
+        --side: oklch(0.42 0.2 262);
+        --eye: #fff;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 84px;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        background: var(--canvas);
+        color: var(--ink);
+        font: 17px/1.55 Inter, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        padding: 12px;
+      }
+      ::selection {
+        background: var(--blue);
+        color: #fff;
+      }
+      a {
+        color: inherit;
+      }
+      p a,
+      dd a,
+      li a {
+        color: var(--link);
+        text-underline-offset: 3px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+      }
+      code,
+      pre {
+        font-family: "Geist Mono", ui-monospace, monospace;
+      }
+      h1,
+      h2,
+      h3 {
+        text-wrap: balance;
+        font-weight: 600;
+      }
+      h1 {
+        font-size: clamp(2.6rem, 5.5vw, 5rem);
+        line-height: 1;
+        letter-spacing: -0.04em;
+      }
+      h2 {
+        font-size: clamp(1.9rem, 3.6vw, 3rem);
+        line-height: 1.08;
+        letter-spacing: -0.032em;
+      }
+      h3 {
+        font-size: 1.0625rem;
+        letter-spacing: -0.01em;
+      }
+      .soft {
+        color: var(--soft);
+      }
+      .skip {
+        position: absolute;
+        left: -999px;
+      }
+      .skip:focus {
+        left: 20px;
+        top: 20px;
+        z-index: 20;
+        background: var(--card);
+        padding: 8px 14px;
+        border-radius: 99px;
+      }
+
+      /* Bots */
+      .bot {
+        width: 36px;
+        aspect-ratio: 1;
+        overflow: visible;
+        flex: none;
+        display: block;
+      }
+      .eyes {
+        animation: blink 5.5s infinite;
+        animation-delay: var(--wait, 0s);
+        transform-origin: 20px 18px;
+      }
+      .face {
+        transform: translate(calc(var(--x, 0) * 2.6px), calc(var(--y, 0) * 2.2px));
+      }
+      @keyframes blink {
+        0%,
+        95%,
+        100% {
+          transform: scaleY(1);
+        }
+        97.5% {
+          transform: scaleY(0.1);
+        }
+      }
+
+      /* Top bar */
+      .bar {
+        position: sticky;
+        top: 12px;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 6px;
+        border-radius: 99px;
+        background: var(--card);
+        box-shadow: var(--float);
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .bar a {
+        text-decoration: none;
+        padding: 8px 14px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .bar a:not(.brand, .button):hover {
+        background: var(--fill);
+      }
+      .bar .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 14px 4px 6px;
+        font-weight: 600;
+      }
+      .brand .bot {
+        width: 26px;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 0 22px;
+        border-radius: 99px;
+        font-weight: 500;
+        text-decoration: none;
+        background: var(--card);
+        box-shadow: var(--float);
+        transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .button:active {
+        transform: scale(0.97);
+      }
+      .primary {
+        color: #fff;
+        background: linear-gradient(var(--blue-top), var(--blue-bottom));
+        box-shadow: none;
+      }
+      .primary:hover {
+        filter: brightness(1.07);
+      }
+      .bar .button {
+        min-height: 38px;
+        padding: 0 16px;
+      }
+
+      /* Opening */
+      .panel {
+        background: var(--panel);
+        border-radius: 28px;
+      }
+      .wrap {
+        max-width: 1240px;
+        margin: 0 auto;
+      }
+      .open {
+        margin-top: -50px;
+        padding: 148px 32px 32px;
+      }
+      .open header {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 32px 72px;
+        align-items: end;
+        margin-bottom: 112px;
+      }
+      .open header p {
+        font-size: 1.125rem;
+        max-width: 30em;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 24px;
+      }
+
+      /* The playable chat */
+      .stage {
+        position: relative;
+      }
+      .perch {
+        position: absolute;
+        right: 44px;
+        bottom: calc(100% - 15px);
+        display: flex;
+        gap: 14px;
+      }
+      .perch .bot {
+        width: 76px;
+        transition: transform 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .perch .bot:nth-child(odd) {
+        transform: translateY(10px);
+      }
+      .perch .bot:hover {
+        transform: translateY(-4px);
+      }
+      .demo {
+        position: relative;
+        display: grid;
+        grid-template-columns: 250px 1fr;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 24px;
+        background: var(--canvas);
+        box-shadow: var(--float);
+      }
+      .demo > * {
+        border-radius: 16px;
+        background: var(--panel);
+      }
+      .who {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .who button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 10px;
+        border-radius: 12px;
+        text-align: left;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .who button:hover {
+        background: color-mix(in srgb, var(--fill) 55%, transparent);
+      }
+      .who button[aria-pressed="true"] {
+        background: var(--fill);
+      }
+      .who b {
+        display: block;
+        font-weight: 500;
+      }
+      .who small {
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .who p {
+        margin-top: auto;
+        padding: 10px;
+        font-size: 13px;
+        color: var(--soft);
+      }
+      .chat {
+        height: 430px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow-y: auto;
+        font-size: 15px;
+        line-height: 1.45;
+      }
+      .chat > * {
+        max-width: min(520px, 92%);
+        flex: none;
+      }
+      .in .chat > .new {
+        animation: arrive 0.28s cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+      }
+      .say {
+        align-self: flex-start;
+        background: var(--fill);
+        padding: 11px 14px;
+        border-radius: 20px;
+      }
+      .you {
+        align-self: flex-end;
+        background: var(--card);
+        padding: 11px 14px;
+        border-radius: 20px;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 2px 10px;
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .status .bot {
+        width: 20px;
+      }
+      .status.ask {
+        color: var(--ask);
+      }
+      .box {
+        background: var(--card);
+        padding: 14px;
+        border-radius: 20px;
+        width: 100%;
+      }
+      .box.ask {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ask) 50%, transparent);
+      }
+      .box p {
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .box code {
+        display: block;
+        margin: 10px 0 12px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--fill);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .box h3 {
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .row button,
+      .again {
+        min-height: 40px;
+        padding: 0 16px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .row button:not(.primary):hover,
+      .again:hover {
+        background: var(--fill);
+      }
+      .again {
+        align-self: flex-start;
+        color: var(--soft);
+        margin-top: 4px;
+      }
+      .timer {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        background: #f5eee3;
+        color: #26241f;
+      }
+      .timer output {
+        display: grid;
+        place-items: center;
+        width: 108px;
+        aspect-ratio: 1;
+        flex: none;
+        border: 7px solid #c8512b;
+        border-radius: 50%;
+        font-size: 25px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .timer .row {
+        margin-top: 10px;
+      }
+      .timer .row button {
+        border-radius: 99px;
+        box-shadow: inset 0 0 0 1px #26241f;
+      }
+      .timer .row button:first-child {
+        background: #26241f;
+        color: #f5eee3;
+      }
+      .timer .row button:last-child:hover {
+        background: #e9dfcf;
+      }
+      .track {
+        height: 5px;
+        margin: 12px 0 8px;
+        border-radius: 9px;
+        background: var(--fill);
+      }
+      .track i {
+        display: block;
+        height: 100%;
+        width: 25%;
+        border-radius: inherit;
+        background: var(--blue);
+      }
+
+      /* Sections */
+      .part {
+        padding: 128px 32px 0;
+      }
+      .part > .wrap > h2 {
+        max-width: 17em;
+      }
+      .lead {
+        margin-top: 20px;
+        font-size: 1.125rem;
+        max-width: 38em;
+        color: var(--soft);
+      }
+      img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      .shot {
+        margin-top: 48px;
+        padding: 10px;
+        border-radius: 28px;
+        background: var(--panel);
+      }
+      .shot img {
+        border-radius: 20px;
+        width: 100%;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px 64px;
+        margin-top: 36px;
+      }
+      .pair p {
+        color: var(--soft);
+      }
+      .pair h3 {
+        margin-bottom: 6px;
+      }
+      .first {
+        display: grid;
+        grid-template-columns: 1fr 400px;
+        gap: 48px 96px;
+        align-items: center;
+      }
+      .first .lead {
+        margin-bottom: 32px;
+      }
+      .phone {
+        background: color-mix(in oklch, oklch(0.78 0.115 42) 100%, transparent);
+        border-radius: 28px;
+        padding: 44px 44px 0;
+        overflow: hidden;
+      }
+      .phone img {
+        border-radius: 30px 30px 0 0;
+        aspect-ratio: 390 / 660;
+        object-fit: cover;
+        object-position: top;
+        width: 100%;
+      }
+
+      dl.models {
+        margin-top: 44px;
+        border-top: 1px solid var(--line);
+      }
+      .models div {
+        display: grid;
+        grid-template-columns: 260px 1fr;
+        gap: 4px 32px;
+        padding: 24px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .models dt {
+        color: var(--soft);
+      }
+      .models dd {
+        font-size: clamp(1.2rem, 2vw, 1.55rem);
+        line-height: 1.35;
+        letter-spacing: -0.02em;
+        font-weight: 500;
+      }
+
+      .more {
+        columns: 2;
+        column-gap: 64px;
+        margin-top: 44px;
+        padding: 0;
+        list-style: none;
+      }
+      .more li {
+        break-inside: avoid;
+        padding-bottom: 28px;
+      }
+      .more p {
+        color: var(--soft);
+      }
+
+      .trust {
+        margin-top: 128px;
+        padding: 72px 32px;
+      }
+      .trust .pair {
+        margin-top: 44px;
+      }
+      .trust ul {
+        padding: 0;
+        list-style: none;
+      }
+      .trust li {
+        padding: 16px 0;
+        border-top: 1px solid var(--line);
+      }
+      .trust h3 {
+        margin-bottom: 14px;
+      }
+
+      .install .lead {
+        margin-bottom: 36px;
+      }
+      .setup {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+        gap: 40px 64px;
+      }
+      .term {
+        background: #161616;
+        color: #f4f4f4;
+        border-radius: 24px;
+        padding: 10px;
+      }
+      .term .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .term button {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 14px;
+        font-size: 14px;
+        font-weight: 500;
+        color: #b9b9b9;
+      }
+      .term button:hover,
+      .term button[aria-pressed="true"] {
+        background: #2b2b2b;
+        color: #fff;
+      }
+      .term pre {
+        padding: 20px 14px 22px;
+        font-size: 14px;
+        line-height: 1.75;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .setup ol {
+        padding-left: 1.3em;
+      }
+      .setup li {
+        padding: 0 0 16px 6px;
+      }
+      .setup li::marker {
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .asks {
+        margin-top: 36px;
+        border-top: 1px solid var(--line);
+      }
+      details {
+        border-bottom: 1px solid var(--line);
+      }
+      summary {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 20px 0;
+        font-weight: 500;
+        cursor: pointer;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary::after {
+        content: "";
+        width: 9px;
+        height: 9px;
+        flex: none;
+        margin: 6px 6px 0 0;
+        border: solid var(--soft);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      details[open] summary::after {
+        transform: translateY(4px) rotate(225deg);
+      }
+      details p {
+        padding: 0 48px 22px 0;
+        max-width: 42em;
+        color: var(--soft);
+      }
+
+      .end {
+        margin-top: 128px;
+        padding: 72px 32px 32px;
+        background: var(--blue-bottom);
+        color: #fff;
+        border-radius: 28px;
+        overflow: hidden;
+      }
+      .end :focus-visible {
+        outline-color: #fff;
+      }
+      .end .close {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 40px;
+      }
+      .end .button {
+        background: #fff;
+        color: #0a0a0a;
+        box-shadow: none;
+      }
+      .end .close .bot {
+        width: clamp(110px, 17vw, 210px);
+        --bot: #fff;
+        --side: #b8cdff;
+        --eye: #0a1f5c;
+      }
+      .end footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        margin-top: 64px;
+        padding-top: 22px;
+        border-top: 1px solid rgb(255 255 255 / 0.3);
+        font-size: 15px;
+      }
+      .end footer p {
+        margin-right: auto;
+      }
+      .end footer a {
+        color: #fff;
+        text-underline-offset: 3px;
+      }
+
+      @media (max-width: 1080px) {
+        .open header {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 900px) {
+        .open header,
+        .first,
+        .setup,
+        .pair {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .open header {
+          margin-bottom: 88px;
+        }
+        .part {
+          padding-top: 96px;
+        }
+        .trust,
+        .end {
+          margin-top: 96px;
+        }
+        .demo {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .who {
+          flex-direction: row;
+          flex-wrap: wrap;
+        }
+        .who button {
+          flex: 1;
+          padding: 8px;
+          gap: 8px;
+        }
+        .who small {
+          display: none;
+        }
+        .who p {
+          margin: 0;
+          padding: 4px 8px;
+          flex-basis: 100%;
+        }
+        .phone {
+          max-width: 440px;
+        }
+        .models div {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 640px) {
+        .wide {
+          display: none;
+        }
+        body {
+          padding: 8px;
+          font-size: 16px;
+        }
+        .bar a:not(.brand, .button) {
+          display: none;
+        }
+        .open {
+          padding: 124px 12px 12px;
+        }
+        .open header {
+          padding: 0 8px;
+        }
+        .part {
+          padding-inline: 16px;
+        }
+        .trust,
+        .end {
+          padding: 48px 20px 24px;
+        }
+        .perch {
+          right: 20px;
+          gap: 10px;
+        }
+        .perch .bot {
+          width: 54px;
+        }
+        .who button {
+          justify-content: center;
+        }
+        .who .bot {
+          width: 26px;
+        }
+        .more {
+          columns: 1;
+        }
+        .shot {
+          padding: 6px;
+          border-radius: 18px;
+          overflow-x: auto;
+        }
+        .shot img {
+          border-radius: 13px;
+          max-width: none;
+          width: 680px;
+        }
+        .phone {
+          padding: 28px 28px 0;
+        }
+        .end .close {
+          flex-direction: column-reverse;
+          align-items: flex-start;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+
+    <!-- The app's own character shapes, from components/bot-face.tsx -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <path id="s-ada" d="M13 2.500a14 14 0 0 1 14 0l7 4a12 12 0 0 1 6 10.500v7a12 12 0 0 1-6 10l-7 4a14 14 0 0 1-14 0l-7-4a12 12 0 0 1-6-10v-7A12 12 0 0 1 6 6.500z" />
+        <circle id="s-miles" cx="20" cy="20" r="20" />
+        <path id="s-iris" d="M20 0c5 0 6 4 10 5s8 3 9 8-2 6-2 10 3 6 0 11-8 3-11 5-9 1-12 0-8 0-11-5 0-7 0-11-3-5-2-10 5-7 9-8 5-5 10-5z" />
+        <path id="s-otto" d="M0 20a20 20 0 0 1 40 0v13a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" />
+        <rect id="s-muse" width="40" height="40" rx="13" />
+        <g id="look" class="face">
+          <g class="eyes" fill="var(--eye)">
+            <ellipse cx="12.500" cy="18" rx="3.300" ry="4.300" />
+            <ellipse cx="27.500" cy="18" rx="3.300" ry="4.300" />
+          </g>
+          <path d="M16.500 27q3.500 3.500 7 0" fill="none" stroke="var(--eye)" stroke-width="2" stroke-linecap="round" />
+        </g>
+        <g id="ada"><g fill="var(--side)"><use href="#s-ada" x="1" y=".5" /><use href="#s-ada" x="2" y="1" /><use href="#s-ada" x="3" y="1.500" /></g><use href="#s-ada" fill="var(--bot)" /><use href="#look" /></g>
+        <g id="miles"><g fill="var(--side)"><use href="#s-miles" x="1" y=".5" /><use href="#s-miles" x="2" y="1" /><use href="#s-miles" x="3" y="1.500" /></g><use href="#s-miles" fill="var(--bot)" /><use href="#look" /></g>
+        <g id="iris"><g fill="var(--side)"><use href="#s-iris" x="1" y=".5" /><use href="#s-iris" x="2" y="1" /><use href="#s-iris" x="3" y="1.500" /></g><use href="#s-iris" fill="var(--bot)" /><use href="#look" /></g>
+        <g id="otto"><g fill="var(--side)"><use href="#s-otto" x="1" y=".5" /><use href="#s-otto" x="2" y="1" /><use href="#s-otto" x="3" y="1.500" /></g><use href="#s-otto" fill="var(--bot)" /><use href="#look" /></g>
+        <g id="muse"><g fill="var(--side)"><use href="#s-muse" x="1" y=".5" /><use href="#s-muse" x="2" y="1" /><use href="#s-muse" x="3" y="1.500" /></g><use href="#s-muse" fill="var(--bot)" /><use href="#look" /></g>
+      </defs>
+    </svg>
+
+    <nav class="bar" aria-label="Page">
+      <a class="brand" href="#main">
+        <svg class="bot muse" viewBox="0 0 40 40" aria-hidden="true"><use href="#muse" /></svg>
+        Open Muse
+      </a>
+      <a href="#work">How it works</a>
+      <a href="#trust">Security</a>
+      <a href="https://github.com/Bhautik-2004/open-muse">GitHub</a>
+      <a class="button primary" href="#install">Install</a>
+    </nav>
+
+    <main id="main">
+      <section class="open panel">
+        <div class="wrap">
+          <header>
+            <h1>Give your bots a job <br class="wide" />and a computer.</h1>
+            <div>
+              <p>
+                Open Muse is a free, open-source app you run yourself. Bots work in a real browser, terminal and file
+                system. They keep going after you close the page, and ask you before risky steps.
+              </p>
+              <div class="actions">
+                <a class="button primary" href="#install">Install with Docker</a>
+                <a class="button" href="https://github.com/Bhautik-2004/open-muse">View the code</a>
+              </div>
+            </div>
+          </header>
+
+          <div class="stage">
+            <div class="perch" aria-hidden="true">
+              <svg class="bot teal" viewBox="0 0 40 40" style="--wait: -1s"><use href="#ada" /></svg>
+              <svg class="bot coral" viewBox="0 0 40 40" style="--wait: -3s"><use href="#miles" /></svg>
+              <svg class="bot sky" viewBox="0 0 40 40" style="--wait: -2.200s"><use href="#iris" /></svg>
+              <svg class="bot amber" viewBox="0 0 40 40" style="--wait: -4s"><use href="#otto" /></svg>
+            </div>
+            <div class="demo" id="demo">
+              <div class="who" role="group" aria-label="Pick a bot to try">
+                <button type="button" data-bot="otto" aria-pressed="true">
+                  <svg class="bot amber" viewBox="0 0 40 40" aria-hidden="true"><use href="#otto" /></svg>
+                  <span><b>Otto</b><small>Asks before deleting</small></span>
+                </button>
+                <button type="button" data-bot="ada" aria-pressed="false">
+                  <svg class="bot teal" viewBox="0 0 40 40" aria-hidden="true"><use href="#ada" /></svg>
+                  <span><b>Ada</b><small>Builds a small tool</small></span>
+                </button>
+                <button type="button" data-bot="miles" aria-pressed="false">
+                  <svg class="bot coral" viewBox="0 0 40 40" aria-hidden="true"><use href="#miles" /></svg>
+                  <span><b>Miles</b><small>Tracks a goal</small></span>
+                </button>
+                <p>A scripted demo. Pick a bot and answer it.</p>
+              </div>
+              <!-- Replaced by the script below; this is what shows without it. -->
+              <div class="chat" id="chat" role="log" aria-label="Demo chat" tabindex="0">
+                <p class="you">Clear out the exports folder, but keep the invoices.</p>
+                <p class="say">I'd like to run rm -r exports/drafts exports/tmp. The invoices stay. Is that okay?</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="part" id="work">
+        <div class="wrap">
+          <h2>Watch a bot work, or take the mouse</h2>
+          <p class="lead">
+            Your bots get a Linux desktop with Chromium and a shell. You can look on live and take control at any point.
+            Whatever a bot makes opens beside the chat, from web pages and tables to PDFs and code.
+          </p>
+          <div class="shot" tabindex="0" role="group" aria-label="Screenshot">
+            <picture>
+              <source srcset="img/work-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img
+                src="img/work-light.webp"
+                width="2560"
+                height="1600"
+                loading="lazy"
+                alt="A chat with a bot named Ada, who built a focus timer. The timer runs in a panel beside the conversation."
+              />
+            </picture>
+          </div>
+          <div class="pair">
+            <div>
+              <h3>Risky steps wait for you</h3>
+              <p>
+                Allow a step once, always allow that kind, or deny it and say what to do instead. You choose how strict
+                each bot is.
+              </p>
+            </div>
+            <div>
+              <h3>You type the passwords</h3>
+              <p>
+                When a site wants a password, a code or a card number, the bot hands you the browser. It carries on when
+                you are done.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="part">
+        <div class="wrap first">
+          <div>
+            <h2>They can write to you first</h2>
+            <p class="lead">
+              Turn on check-ins and a bot looks up once or three times a day. It rereads its goals and your recent chat,
+              then messages you only if something is worth it.
+            </p>
+            <p>
+              During a check-in a bot can read and browse. Anything that would need your approval is refused.
+            </p>
+          </div>
+          <div class="phone">
+            <picture>
+              <source srcset="img/phone-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img
+                src="img/phone-light.webp"
+                width="780"
+                height="1560"
+                loading="lazy"
+                alt="On a phone, a bot named Miles updates a tennis goal to 1 of 4 and suggests comparing three coaches."
+              />
+            </picture>
+          </div>
+        </div>
+      </section>
+
+      <section class="part">
+        <div class="wrap">
+          <h2>Bring the model you already use</h2>
+          <p class="lead">Each bot can think with a different one.</p>
+          <dl class="models">
+            <div>
+              <dt>Your existing sign-in</dt>
+              <dd>Claude Code, Codex, OpenCode</dd>
+            </div>
+            <div>
+              <dt>An API key</dt>
+              <dd>Anthropic, OpenAI, Gemini, Groq, xAI, OpenRouter, Mistral, DeepSeek</dd>
+            </div>
+            <div>
+              <dt>On your own hardware</dt>
+              <dd>Ollama, or any server that speaks the OpenAI API</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="part">
+        <div class="wrap">
+          <h2>Work you can hand over and come back to</h2>
+          <ul class="more">
+            <li>
+              <h3>Routines</h3>
+              <p>Run a job on a schedule, once at a set time, or when a webhook is called.</p>
+            </li>
+            <li>
+              <h3>Connectors</h3>
+              <p>Sign in to Notion, Linear, Todoist, Canva and others, or add any MCP server.</p>
+            </li>
+            <li>
+              <h3>Skills</h3>
+              <p>Start from 15 written processes, or have a bot write one up after a job went well.</p>
+            </li>
+            <li>
+              <h3>Memory</h3>
+              <p>Tell one bot a fact about you and the others know it too. You can edit or delete what they remember.</p>
+            </li>
+            <li>
+              <h3>Group chats</h3>
+              <p>Put two to six bots in one chat and @mention the one you want.</p>
+            </li>
+            <li>
+              <h3>Helpers</h3>
+              <p>A bot can split a big job into as many as five tasks that run side by side.</p>
+            </li>
+            <li>
+              <h3>Goals and ideas</h3>
+              <p>Bots keep track of what you are working towards and suggest a next step you can accept with one tap.</p>
+            </li>
+            <li>
+              <h3>Notifications</h3>
+              <p>Get them in the browser, or on your phone through a service such as ntfy.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="trust panel" id="trust">
+        <div class="wrap">
+          <h2>Read this before you trust a bot</h2>
+          <p class="lead">This is young software that acts on real accounts and files, so here are its limits.</p>
+          <div class="pair">
+            <div>
+              <h3>What holds, with Docker</h3>
+              <ul>
+                <li>Bots cannot read your API keys, engine sign-ins or connector credentials.</li>
+                <li>The approval check runs outside the bots' computer, where they cannot switch it off.</li>
+                <li>Fields that look like passwords, one-time codes or card details are refused at every setting.</li>
+                <li>It listens on localhost unless you choose the server setup, which requires a password.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>What to watch for</h3>
+              <ul>
+                <li>All bots share one computer, including its files and signed-in websites.</li>
+                <li>Outgoing traffic is not filtered, and the computer can reach your local network.</li>
+                <li>Auto review relies on a model's judgment, and that can be wrong.</li>
+                <li>Without Docker there is no sandbox. Bots act on your computer as you.</li>
+              </ul>
+            </div>
+          </div>
+          <p style="margin-top: 32px">
+            <a href="https://github.com/Bhautik-2004/open-muse#security">Read the full security notes</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="part install" id="install">
+        <div class="wrap">
+          <h2>Install it with Docker</h2>
+          <p class="lead">
+            You need Docker with Compose, 8 GB of free disk and 4 GB of memory. The download is about 1.1 GB.
+          </p>
+          <div class="setup">
+            <div class="term">
+              <div class="top">
+                <div role="group" aria-label="Your system">
+                  <button type="button" data-os="unix" aria-pressed="true">macOS, Linux</button>
+                  <button type="button" data-os="win" aria-pressed="false">Windows</button>
+                </div>
+                <button type="button" id="copy">Copy</button>
+              </div>
+              <pre tabindex="0" aria-label="Install commands"><code id="cmd">mkdir open-muse
+cd open-muse
+curl -fL -o docker-compose.yml https://raw.githubusercontent.com/Bhautik-2004/open-muse/main/docker-compose.hub.yml
+docker compose up -d</code></pre>
+            </div>
+            <div>
+              <ol>
+                <li>Run the commands in a terminal.</li>
+                <li>Open <a href="http://localhost:8000">localhost:8000</a> and set a password.</li>
+                <li>Under Settings, add an API key or sign in to an engine.</li>
+                <li>Create your first bot. It introduces itself and asks what you need.</li>
+              </ol>
+              <p class="soft">
+                On a Mac with an Apple chip or another ARM machine,
+                <a href="https://github.com/Bhautik-2004/open-muse/blob/main/docs/INSTALL.md#or-build-it-yourself"
+                  >build it yourself</a
+                >. For a server or Portainer, see the
+                <a href="https://github.com/Bhautik-2004/open-muse/blob/main/docs/INSTALL.md">installation guide</a>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="part">
+        <div class="wrap">
+          <h2>Questions people ask</h2>
+          <div class="asks">
+            <details>
+              <summary>What does it cost?</summary>
+              <p>
+                Open Muse is free under the MIT license. You pay whoever provides your model, or nothing extra if you run
+                one locally. Check-ins and routines use your model too.
+              </p>
+            </details>
+            <details>
+              <summary>Where does my data go?</summary>
+              <p>
+                Bots, chats and files stay on the machine you install it on. What a bot reads goes to the model you
+                picked, and its browser and connectors talk to the services you use them with.
+              </p>
+            </details>
+            <details>
+              <summary>Can my team share one install?</summary>
+              <p>It is made for one person. There is one password and there are no separate accounts.</p>
+            </details>
+            <details>
+              <summary>Can I use it from my phone?</summary>
+              <p>
+                Yes, in the phone's browser, once you have set up access from other devices. The installation guide shows
+                how to do that over SSH or behind HTTPS. There is no phone app.
+              </p>
+            </details>
+            <details>
+              <summary>Is it made by Meta or xAI?</summary>
+              <p>
+                No. It is an independent open-source take on Meta Muse and Grok Bot, and is not affiliated with either
+                company.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="end">
+      <div class="wrap">
+        <div class="close">
+          <div>
+            <h2>Your first bot is waiting for a name.</h2>
+            <div class="actions">
+              <a class="button" href="#install">Install with Docker</a>
+            </div>
+          </div>
+          <svg class="bot" viewBox="0 0 40 40" aria-hidden="true"><use href="#muse" /></svg>
+        </div>
+        <footer>
+          <p>Open Muse, MIT licensed</p>
+          <a href="https://github.com/Bhautik-2004/open-muse">GitHub</a>
+          <a href="https://github.com/Bhautik-2004/open-muse/blob/main/docs/INSTALL.md">Installation guide</a>
+          <a href="https://github.com/Bhautik-2004/open-muse/blob/main/CHANGELOG.md">Changelog</a>
+        </footer>
+      </div>
+    </div>
+
+    <script>
+      const $ = (selector, root = document) => root.querySelector(selector)
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
+
+      // --- Eyes follow the pointer -------------------------------------------
+      const watchers = [...document.querySelectorAll(".perch .bot, .end .close .bot")]
+      if (!calm) {
+        let frame
+        addEventListener(
+          "pointermove",
+          (event) => {
+            cancelAnimationFrame(frame)
+            frame = requestAnimationFrame(() => {
+              for (const bot of watchers) {
+                const box = bot.getBoundingClientRect()
+                const x = event.clientX - box.left - box.width / 2
+                const y = event.clientY - box.top - box.height / 2
+                const reach = Math.max(Math.hypot(x, y), 160)
+                bot.style.setProperty("--x", x / reach)
+                bot.style.setProperty("--y", y / reach)
+              }
+            })
+          },
+          { passive: true }
+        )
+      }
+
+      // --- The demo chat -----------------------------------------------------
+      const COLORS = { otto: "amber", ada: "teal", miles: "coral" }
+      const NAMES = { otto: "Otto", ada: "Ada", miles: "Miles" }
+      const chat = $("#chat")
+      let current = "otto"
+      let take = 0 // a newer scene makes the older one stop
+      let clock
+
+      function add(html) {
+        const box = document.createElement("template")
+        box.innerHTML = html.trim()
+        const node = box.content.firstElementChild
+        node.classList.add("new")
+        chat.append(node)
+        chat.scrollTo({ top: chat.scrollHeight, behavior: calm ? "auto" : "smooth" })
+        return node
+      }
+      const say = (text) => add(`<p class="say">${text}</p>`)
+      const you = (text) => add(`<p class="you">${text}</p>`)
+      const status = (text, ask) =>
+        add(
+          `<p class="status${ask ? " ask" : ""}"><svg class="bot ${COLORS[current]}" viewBox="0 0 40 40" aria-hidden="true"><use href="#${current}"/></svg>${text}</p>`
+        )
+
+      async function play(script) {
+        const mine = ++take
+        // Resolves false once another scene has taken over.
+        const wait = (ms) => new Promise((done) => setTimeout(() => done(mine === take), calm ? 0 : ms))
+        const think = async (text, ms = 1100) => {
+          const line = status(text)
+          const ok = await wait(ms)
+          line.remove()
+          return ok
+        }
+        await script({ wait, think })
+      }
+
+      function choices(node, actions) {
+        node.querySelectorAll("button").forEach((button, index) =>
+          button.addEventListener("click", () => {
+            $(".row", node).remove()
+            chat.focus({ preventScroll: true })
+            play(actions[index])
+          })
+        )
+      }
+
+      function finish() {
+        status(NAMES[current])
+        add('<button type="button" class="again">Play it again</button>').addEventListener("click", () => {
+          chat.focus({ preventScroll: true })
+          start(current)
+        })
+      }
+
+      const SCENES = {
+        async otto({ wait, think }) {
+          you("Clear out the exports folder, but keep the invoices.")
+          if (!(await wait(500)) || !(await think("Looking through exports…", 1300))) return
+          const card = add(`<div class="box ask"><h3>Run a command</h3><p>Otto is asking</p>
+            <code>rm -r exports/drafts exports/tmp</code>
+            <div class="row"><button type="button" class="primary">Allow once</button><button type="button">Deny</button></div></div>`)
+          const line = status("Waiting for you…", true)
+          choices(card, [
+            async ({ think }) => {
+              line.remove()
+              if (!(await think("Running the command…"))) return
+              say("Done. The drafts and temporary files are gone, and the invoices are where you left them.")
+              finish()
+            },
+            async ({ think }) => {
+              line.remove()
+              if (!(await think("Thinking…"))) return
+              say("Okay, I left everything as it was. Want a list of what's in there first?")
+              finish()
+            },
+          ])
+        },
+
+        async ada({ wait, think }) {
+          you("Build me a focus timer I can keep open while I work.")
+          if (!(await wait(500)) || !(await think("Writing focus-timer.html…", 1500))) return
+          const card = add(`<div class="box timer"><output aria-live="off">25:00</output><div>
+            <h3>One thing at a time</h3><div class="row"><button type="button">Start</button><button type="button">Reset</button></div></div></div>`)
+          const face = $("output", card)
+          const [go, reset] = card.querySelectorAll("button")
+          let left = 1500
+          const show = () =>
+            (face.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`)
+          const stop = () => {
+            clearInterval(clock)
+            clock = undefined
+            go.textContent = "Start"
+          }
+          go.addEventListener("click", () => {
+            if (clock) return stop()
+            if (!left) left = 1500
+            const end = Date.now() + left * 1000
+            clock = setInterval(() => {
+              left = Math.max(0, Math.round((end - Date.now()) / 1000))
+              show()
+              if (!left) stop()
+            }, 250)
+            go.textContent = "Pause"
+          })
+          reset.addEventListener("click", () => {
+            stop()
+            left = 1500
+            show()
+          })
+          if (!(await wait(700))) return
+          say("Your timer is ready, and it works offline. Want a 5-minute break after each round?")
+          finish()
+        },
+
+        async miles({ wait, think }) {
+          you("I won my first set today!")
+          if (!(await wait(500)) || !(await think("Updating your goal…", 1200))) return
+          add(`<div class="box"><h3>Play a real tennis match by April</h3>
+            <div class="track"><i></i></div><p>1 of 4 steps. Next: find a coach</p></div>`)
+          if (!(await wait(600))) return
+          say("That's huge! You only picked up a racket in the autumn.")
+          if (!(await wait(800))) return
+          const card = add(`<div class="box"><h3>Compare three coaches near you</h3>
+            <p style="margin-bottom:12px">Good ones fill up in January, and it's your next step.</p>
+            <div class="row"><button type="button" class="primary">Do it</button><button type="button">Not now</button></div></div>`)
+          choices(card, [
+            async ({ think }) => {
+              if (!(await think("Browsing…", 1500))) return
+              say("On it. I'll compare prices, distance and free slots, and message you when I have three.")
+              finish()
+            },
+            async ({ think }) => {
+              if (!(await think("Thinking…", 800))) return
+              say("No problem. It stays on your goal as the next step.")
+              finish()
+            },
+          ])
+        },
+      }
+
+      function start(bot) {
+        current = bot
+        clearInterval(clock)
+        clock = undefined
+        chat.replaceChildren()
+        for (const button of document.querySelectorAll("[data-bot]"))
+          button.setAttribute("aria-pressed", button.dataset.bot === bot)
+        play(SCENES[bot])
+      }
+      for (const button of document.querySelectorAll("[data-bot]"))
+        button.addEventListener("click", () => start(button.dataset.bot))
+
+      $("#demo").classList.add("in")
+      // Begins when it can be seen, so nobody misses the start.
+      const seen = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry.isIntersecting) return
+          seen.disconnect()
+          if (!take) start("otto")
+        },
+        { threshold: 0.15 }
+      )
+      seen.observe($("#demo"))
+
+      // --- Install commands --------------------------------------------------
+      const cmd = $("#cmd")
+      const unix = cmd.textContent
+      for (const button of document.querySelectorAll("[data-os]"))
+        button.addEventListener("click", () => {
+          const win = button.dataset.os === "win"
+          cmd.textContent = win ? unix.replace("curl ", "curl.exe ") : unix
+          for (const other of document.querySelectorAll("[data-os]"))
+            other.setAttribute("aria-pressed", other === button)
+        })
+      if (/Windows/.test(navigator.userAgent)) $('[data-os="win"]').click()
+
+      const copy = $("#copy")
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(cmd.textContent)
+          copy.textContent = "Copied"
+        } catch {
+          getSelection().selectAllChildren(cmd)
+          copy.textContent = "Selected"
+        }
+        setTimeout(() => (copy.textContent = "Copy"), 2000)
+      })
+    </script>
+  </body>
+</html>
