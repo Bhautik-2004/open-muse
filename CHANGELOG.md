@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **Bring the browser back** or restart it from the computer's menu. Its window can no longer be minimized out of reach.
 - The computer can show Indian languages, Arabic, Thai and many other scripts.
 - Fixed: without Docker, the bots' browser ran with Chrome's security sandbox turned off.
+- **Bots can send mail through Gmail.** When a service wants a person to confirm, the question comes to you.
 - A connector that fails to connect now says why, such as a Google MCP API that is not turned on.
 - Fixed: signing in to Codex on the computer failed with "A required parameter is missing".
 - Fixed: pop-up windows had no way to be closed, and the whole page could shift up by a few pixels.

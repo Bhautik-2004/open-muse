@@ -325,8 +325,7 @@ class Run:
             rule_key=action.rule_key,
         )  # fmt: skip
         if answer["status"] != "approved":
-            note = f' They said: "{answer["note"]}"' if answer["note"] else ""
-            raise tools.Denied(f"The user denied this.{note} Do not try to get the same result another way.")
+            tools.refused(answer)
         return True
 
     async def wait_for_control(self) -> None:

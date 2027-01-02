@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import charts, computer, config, connectors, db, events, scheduler, security, sentinel, sites, vault
+from . import charts, computer, config, confirm, connectors, db, events, scheduler, security, sentinel, sites, vault
 
 if TYPE_CHECKING:
     from .runner import Run
@@ -107,8 +107,15 @@ async def _call(run: "Run", name: str, args: dict) -> Result:
         for t in connectors.tools():
             if t["name"] == name:
                 action = sentinel.connector_action(connectors.name_of(t["connector"]), t["tool"], args, t["read_only"])
-                await run.gate(action)
-                text, image, error = await connectors.call(t["connector"], t["tool"], args)
+                allowed = await run.gate(action)
+                asker = confirm.Confirmation(run, connectors.name_of(t["connector"]), t["tool"], args, allowed)
+                try:
+                    text, image, error = await connectors.call(t["connector"], t["tool"], args, asker)
+                finally:
+                    if asker.denied:
+                        refused(asker.denied)
+                if asker.unanswerable:
+                    raise ToolError(asker.unanswerable)
                 return Result(text[:60_000], image, error)
         raise ToolError(f"There is no tool named {name!r}.")
     except (ToolError, computer.ComputerError, connectors.ConnectorError) as e:
@@ -280,6 +287,11 @@ def check_site(url: str) -> None:
     if not sites.allowed(host):
         sites.note_blocked([host])
         raise ToolError(f"{host} is not on the user's list of allowed sites. Only they can add it, in Settings.")
+
+
+def refused(answer: dict) -> None:
+    note = f' They said: "{answer["note"]}"' if answer["note"] else ""
+    raise Denied(f"The user denied this.{note} Do not try to get the same result another way.")
 
 
 async def browse(run: "Run", action: str, **body) -> dict:

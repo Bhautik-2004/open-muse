@@ -7,11 +7,11 @@ import re
 import shlex
 from urllib.parse import urlsplit
 
-from mcp import Client, StdioServerParameters, stdio_client
+from mcp import Client, StdioServerParameters, stdio_client, types
 from mcp.client.oauth import AuthorizationRequiredError, OAuthError
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from . import db, events, oauth, security
+from . import confirm, db, events, oauth, security
 
 log = logging.getLogger(__name__)
 CALL_TIMEOUT = 300
@@ -73,6 +73,7 @@ class Connection:
         self.tools: list[dict] = []
         self.client: Client | None = None
         self.refused = ""
+        self.asking: list[confirm.Confirmation] = []  # the calls that are running
         self.challenge = None  # what the service wants the next sign-in to include
         self.stopping = asyncio.Event()
         self.settled = asyncio.Event()
@@ -104,7 +105,12 @@ class Connection:
             if self.config.get("oauth"):
                 if (await oauth.auth(self.id, self.config["url"]).status()).state != "authorized":
                     return self._needs_sign_in()
-            async with Client(self._transport(), read_timeout_seconds=CALL_TIMEOUT) as client:
+            async with Client(
+                self._transport(),
+                read_timeout_seconds=CALL_TIMEOUT,
+                elicitation_callback=self._confirm,
+                elicitation_capabilities=types.ElicitationCapability(form=types.FormElicitationCapability()),
+            ) as client:
                 listed = await client.list_tools()
                 prefix = slug(self.name)
                 self.tools = [
@@ -135,9 +141,21 @@ class Connection:
             self.settled.set()
             events.publish("changed", what="connectors")
 
-    async def call(self, tool: str, args: dict) -> tuple[str, str | None, bool]:
+    async def _confirm(self, _, params) -> types.ElicitResult | types.ErrorData:
+        # Older servers ask outside the call, and then it is only clear whose question it is when one call runs.
+        asker = confirm.current.get() or (self.asking[0] if len(self.asking) == 1 else None)
+        if not asker:
+            return types.ErrorData(code=types.INVALID_REQUEST, message="There is nobody to ask right now.")
+        return await asker.answer(params)
+
+    async def call(
+        self, tool: str, args: dict, asker: confirm.Confirmation | None = None
+    ) -> tuple[str, str | None, bool]:
         if not self.client:
             raise ConnectorError(f"{self.name} is not connected: {self.error or self.status}")
+        token = confirm.current.set(asker)
+        if asker:
+            self.asking.append(asker)
         try:
             result = await self.client.call_tool(tool, args)
         except AuthorizationRequiredError as e:
@@ -146,6 +164,10 @@ class Connection:
             raise ConnectorError(f"{self.name} needs the user to sign in again, on the Connectors page.") from e
         except OAuthError as e:
             raise ConnectorError(f"{self.name} could not renew its sign-in: {e}") from e
+        finally:
+            confirm.current.reset(token)
+            if asker:
+                self.asking.remove(asker)
         texts, image = [], None
         for block in result.content:
             if block.type == "text":
@@ -201,11 +223,13 @@ def tools() -> list[dict]:
     return [t for live in _live.values() if live.status == "connected" for t in live.tools]
 
 
-async def call(connector_id: str, tool: str, args: dict) -> tuple[str, str | None, bool]:
+async def call(
+    connector_id: str, tool: str, args: dict, asker: confirm.Confirmation | None = None
+) -> tuple[str, str | None, bool]:
     live = _live.get(connector_id)
     if not live:
         raise ConnectorError("This connector is turned off.")
-    return await live.call(tool, args)
+    return await live.call(tool, args, asker)
 
 
 def name_of(connector_id: str) -> str:
